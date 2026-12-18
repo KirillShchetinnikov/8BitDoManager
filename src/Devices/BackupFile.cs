@@ -65,14 +65,17 @@ public static class BackupFile
         catch (JsonException ex) { throw new InvalidDataException("JSON", ex); }
     }
 
-    public static async Task SaveAsync(string path, Backup backup, CancellationToken token = default)
+    public static Task SaveAsync(string path, Backup backup, CancellationToken token = default) =>
+        SaveAsync(path, backup, token, overwrite: false);
+
+    internal static async Task SaveAsync(string path, Backup backup, CancellationToken token, bool overwrite)
     {
         await ValidateAsync(backup, token).ConfigureAwait(false);
         var document = new Document(Version, backup, Digest(backup));
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document, Options);
         if (bytes.Length > MaxBytes) throw new InvalidDataException("Size");
 
-        // Publish only a completely written file. A name collision must never replace a good copy.
+        // Only the rolling profile cache can replace a file, and only after a complete write.
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -82,7 +85,7 @@ public static class BackupFile
                 file.Flush(flushToDisk: true);
             }
             token.ThrowIfCancellationRequested();
-            File.Move(temp, path, overwrite: false);
+            File.Move(temp, path, overwrite);
         }
         finally { File.Delete(temp); }
     }

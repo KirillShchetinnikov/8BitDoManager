@@ -6,6 +6,29 @@ public sealed class BackupHistory(string directory)
 {
     public string Folder { get; } = Path.GetFullPath(directory);
     private readonly SemaphoreSlim gate = new(1, 1);
+    private string ProfilePath => Path.Combine(Folder, "LastProfile.json");
+
+    // Refresh the timestamp even when automatic history deduplication skips this read.
+    public Task CacheProfileAsync(Backup snapshot, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(Folder);
+        return BackupFile.SaveAsync(ProfilePath, snapshot, token, overwrite: true);
+    }
+
+    public async Task<Backup?> LatestProfileAsync(CancellationToken token = default)
+    {
+        var latest = (await ReadEntryAsync(ProfilePath, token).ConfigureAwait(false)).Copy;
+        if (latest != null) return latest;
+
+        // Older versions only have history. A newer filename can hold an older reading.
+        foreach (var path in Paths())
+        {
+            var copy = (await ReadEntryAsync(path, token).ConfigureAwait(false)).Copy;
+            if (copy != null && (latest == null || copy.CapturedAt > latest.CapturedAt)) latest = copy;
+        }
+        return latest;
+    }
 
     // Names order by the time the file was saved, including manual copies of an earlier reading.
     private IEnumerable<string> Paths()

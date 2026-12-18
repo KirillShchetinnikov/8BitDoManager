@@ -5,6 +5,7 @@ internal static partial class Offline
     private static async Task CheckHistoryAsync(string folder, Backup snapshot, KeyboardState populated,
         KeyboardState multi)
     {
+        await CheckProfileCacheAsync(folder, snapshot, populated);
         var history = new BackupHistory(Path.Combine(folder, "Backups"));
         var first = snapshot with { Automatic = true };
         var firstPath = await history.AddAsync(first);
@@ -69,5 +70,35 @@ internal static partial class Offline
         await ExpectAsync<InvalidOperationException>("incomplete preview denied", () => Task.FromResult(diff.Preview(diff.Changes)));
         Check(!BackupComparison.Differences(multi, multi with { Assignments = multi.Assignments.Reverse().ToArray(),
             MacroKeys = multi.MacroKeys.Reverse().ToArray() }).Any(), "order independent diff");
+    }
+
+    private static async Task CheckProfileCacheAsync(string folder, Backup snapshot, KeyboardState populated)
+    {
+        var history = new BackupHistory(Path.Combine(folder, "Cache"));
+        Check(await history.LatestProfileAsync() == null, "no profile before first reading");
+        var first = snapshot with { State = populated, CapturedAt = snapshot.CapturedAt.AddMinutes(-1) };
+        var newer = snapshot with { State = populated, Automatic = true };
+        await history.AddAsync(newer);
+        await history.AddAsync(first);
+        Check((await history.LatestProfileAsync())?.CapturedAt == newer.CapturedAt,
+            "existing history uses the time of capture, not the order of files");
+
+        await history.CacheProfileAsync(snapshot);
+        var repeated = newer with { CapturedAt = newer.CapturedAt.AddMinutes(1) };
+        await history.CacheProfileAsync(repeated);
+        var reopened = new BackupHistory(history.Folder);
+        var cached = await reopened.LatestProfileAsync();
+        Check(await history.AddAsync(repeated) == null && (await reopened.ListAsync()).Count == 2 &&
+            cached?.CapturedAt == repeated.CapturedAt && cached.State.MacroKeys.SequenceEqual(populated.MacroKeys),
+            "a repeated reading refreshes the cached profile without duplicating history");
+        await ExpectAsync<InvalidDataException>("refuse inconsistent cache data", () => history.CacheProfileAsync(
+            snapshot with { State = snapshot.State with { Profile = "invalid" } }));
+        await ExpectAsync<OperationCanceledException>("cancel profile cache update",
+            () => history.CacheProfileAsync(first, new CancellationToken(true)));
+        Check((await reopened.LatestProfileAsync())?.CapturedAt == repeated.CapturedAt,
+            "failed cache saves leave the previous reading intact");
+        await File.WriteAllTextAsync(Path.Combine(history.Folder, "LastProfile.json"), "{}");
+        Check((await reopened.LatestProfileAsync())?.CapturedAt == newer.CapturedAt,
+            "corrupt cache falls back to the latest valid backup");
     }
 }
