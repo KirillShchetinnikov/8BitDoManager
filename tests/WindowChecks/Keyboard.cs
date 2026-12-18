@@ -10,6 +10,20 @@ using System.Windows.Media;
 
 internal static partial class Program
 {
+    private sealed class DraftSimulation(HidDevice device) : ISuperASimulation
+    {
+        internal KeyboardState State = Sample(true);
+
+        public Task<(IReadOnlyList<HidDevice>, KeyboardState)> ReadAsync(CancellationToken token) =>
+            Task.FromResult<(IReadOnlyList<HidDevice>, KeyboardState)>(([device], State));
+
+        public void SimulateSuperA(Assignment? assignment)
+        {
+            if (assignment is not { Key: Keys108.SuperA, Type: 7 }) throw new Exception("Unexpected draft action");
+            State = Sample(true, checked((ushort)assignment.Value));
+        }
+    }
+
     private static async Task KeyboardAsync(string? folder)
     {
         var temp = Directory.CreateTempSubdirectory("8bd-keyboard-");
@@ -154,6 +168,13 @@ internal static partial class Program
                 [new Assignment(233, 7, 0x6800), new Assignment(4, 12, 0xCD)]) &&
             SuperAHint() == "Super A · L Ctrl + C → F13" && state.Assignments[0] == plan.Before &&
             state.Responses.SequenceEqual(Sample(true).Responses), "English preview preserves ordinary A, locks, name and reports");
+        var simulated = new DraftSimulation(device);
+        var isolated = new BackupHistory(Path.Combine(history.Folder, "Trial"));
+        int copies = (await history.ListAsync()).Count;
+        Verify(await new SuperATrial(plan, isolated, simulated).RunAsync() == TrialResult.Restored &&
+            simulated.State.Responses.SequenceEqual(state.Responses) && view.Changes.Count == 2 &&
+            (await isolated.ListAsync()).Count == 2 && (await history.ListAsync()).Count == copies &&
+            reads == beforePreview, "trial from the editor leaves the window, its reader and backup history untouched");
         Pick(233, "Ctrl+C");
         Verify(view.SuperA == null && view.Changes.Keys.SequenceEqual(new byte[] { 4 }) &&
             !view.Undo.IsEnabled && reads == beforePreview, "selecting the original Super A action removes only its difference");

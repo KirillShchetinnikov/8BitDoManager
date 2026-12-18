@@ -90,7 +90,7 @@ public static class BackupFile
         finally { File.Delete(temp); }
     }
 
-    private static async Task ValidateAsync(Backup backup, CancellationToken token)
+    internal static async Task ValidateAsync(Backup backup, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var state = backup.State;

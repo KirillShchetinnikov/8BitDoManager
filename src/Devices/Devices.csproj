@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Checks" />
+    <InternalsVisibleTo Include="WindowChecks" />
   </ItemGroup>
 </Project>

@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 internal static partial class Program
 {
     // One populated profile and one factory state with a valid sequence of HID responses.
-    private static KeyboardState Sample(bool configured)
+    private static KeyboardState Sample(bool configured, ushort superA = 0x06E0)
     {
         static string Frame(params byte[] data) => Convert.ToHexString([0x54, .. data, .. new byte[32 - data.Length]]);
         byte locks = configured ? (byte)5 : (byte)0;
@@ -21,7 +21,7 @@ internal static partial class Program
         };
         if (configured)
         {
-            frames.Add(Frame(0x83, 233, 7, 0xE0, 6));
+            frames.Add(Frame(0x83, 233, 7, (byte)superA, (byte)(superA >> 8)));
             frames.Add(Frame(0x83, 4, 12, 0xCD));
         }
         foreach (var key in Keys108.Buttons.Skip(configured ? 1 : 0)) frames.Add(Frame(0x83, key));
@@ -29,7 +29,7 @@ internal static partial class Program
         frames.Add("B12E312E3000000000000100B60500000000000000000000000000000000000000");
         frames.Add(Frame(6, 26, 0, 0xC8, 0x2D, 9, 0x52, 20, 1, 0, 100, 2));
         return new KeyboardState(configured ? "Work" : "", locks,
-            configured ? [new(233, 7, 0x06E0), new(4, 12, 0xCD)] : [], [], "1.1.5r", 100) { Responses = frames };
+            configured ? [new(233, 7, superA), new(4, 12, 0xCD)] : [], [], "1.1.5r", 100) { Responses = frames };
     }
 
     private static async Task BackupsAsync(string? previewFolder)

@@ -1,5 +1,11 @@
 using BitDo.Devices;
 
+if (args is ["--super-a"])
+{
+    await Offline.CheckSuperAAsync();
+    return;
+}
+
 if (args is ["--discover"] or ["--read"])
 {
     foreach (var device in WindowsHid.Discover())

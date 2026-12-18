@@ -16,6 +16,9 @@ internal static partial class Offline
     private static readonly byte[] Locks = Packet(0x88);
     private static readonly byte[] Macros = Packet(0x82);
     private static readonly byte[] Index = Packet(0x81);
+    private static readonly HidDevice Usb = new(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
+    private static readonly byte[] Version = Convert.FromHexString("B1AA5528D702A3016000544C20384269446F00000503312E312E35720000000031");
+    private static readonly byte[] VersionTail = Convert.FromHexString("B12E312E3000000000000100B60500000000000000000000000000000000000000");
 
     private static async Task Reject<T>(string name, params byte[][] packets) where T : Exception
     {
@@ -27,7 +30,7 @@ internal static partial class Offline
 
     public static async Task RunAsync()
     {
-        var usb = new HidDevice(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
+        var usb = Usb;
         Check(usb.CanRead && usb.UsbRevision == "1.14" && !new HidDevice[]
         {
             usb with { Path = usb.Path.Replace("02#", "01#") }, usb with { Vendor = 1 },
@@ -69,8 +72,8 @@ internal static partial class Offline
             Keys108.Name(241) == "K2" && Keys108.Usage(104) == "F13", "key identifiers");
 
         byte[][] buttons = Keys108.Buttons.Select(key => Packet(0x83, key)).ToArray();
-        byte[] version = Convert.FromHexString("B1AA5528D702A3016000544C20384269446F00000503312E312E35720000000031");
-        byte[] tail = Convert.FromHexString("B12E312E3000000000000100B60500000000000000000000000000000000000000");
+        byte[] version = Version;
+        byte[] tail = VersionTail;
         byte[] battery = Packet(6, 26, 0, 0xC8, 0x2D, 9, 0x52, 20, 1, 0, 100, 2);
         using var empty = new Reports([Profile, Locks, Macros, Index, .. buttons, version, tail, battery]);
         var state = await Retro108.ReadAsync(empty, default);
@@ -110,6 +113,7 @@ internal static partial class Offline
         Check(state.Profile == "A" && state.MacroKeys.Count == 8 && state.Assignments.Count == 16 &&
             multi.Sent.Count == 32 && state.BatteryEstimate == null, "continuation reports and legacy name");
         await CheckBackupsAsync(usb, emptyState, populated, state);
+        await CheckSuperAAsync();
         await CheckReceiverAsync(usb, bluetooth, buttons);
 
         await Reject<InvalidDataException>("short frame", [0x54, 0x80]);
