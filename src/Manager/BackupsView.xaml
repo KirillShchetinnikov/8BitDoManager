@@ -28,44 +28,8 @@
                         <TextBlock x:Name="NoEntries" Margin="8" Style="{DynamicResource Hint}" TextWrapping="Wrap"/>
                         <ListBox x:Name="History" Background="Transparent" BorderThickness="0" Padding="0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="SelectionChanged"
-                                 AutomationProperties.Name="{Binding Text, ElementName=HistoryTitle}">
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="Item" Padding="10,9" CornerRadius="8" Margin="0,1"
-                                                        Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
-                                                    <ContentPresenter/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Item" Property="Background" Value="{DynamicResource Page}"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="Item" Property="Background" Value="{DynamicResource Tint}"/>
-                                                        <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsKeyboardFocused" Value="True">
-                                                        <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource Ink}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel ToolTip="{Binding Entry.Path}">
-                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock Text="{Binding Subtitle}" Margin="0,4,0,0" Style="{DynamicResource Hint}" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
+                                 AutomationProperties.Name="{Binding Text, ElementName=HistoryTitle}"
+                                 ItemContainerStyle="{DynamicResource FileItem}" ItemTemplate="{DynamicResource FileLabel}">
                         </ListBox>
                     </Grid>
                 </DockPanel>

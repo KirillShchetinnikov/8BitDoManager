@@ -41,6 +41,13 @@ public sealed class LocalProfiles(string folder)
     private string PathFor(string name) => Path.Combine(Folder,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name.ToUpperInvariant()))) + Extension);
 
+    public async Task<ProfileEntry> CreateFromBackupAsync(string input, HistoryEntry entry, CancellationToken token = default)
+    {
+        if (entry.Copy == null) throw new InvalidDataException("Missing backup.");
+        var source = await BackupFile.OpenVerifiedAsync(entry.Path, entry.Copy, token).ConfigureAwait(false);
+        return await CreateAsync(input, source, token).ConfigureAwait(false);
+    }
+
     public async Task<ProfileEntry> CreateAsync(string input, Backup source, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();

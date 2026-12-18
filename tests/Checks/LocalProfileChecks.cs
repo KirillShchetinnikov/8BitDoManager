@@ -56,5 +56,22 @@ internal static partial class Offline
             damaged.Count(x => x.Profile != null) == 2, "damaged profile isolated, no partial files after errors");
         await ExpectAsync<ProfileExistsException>("damaged profile cannot be silently replaced",
             () => store.CreateAsync("Основной", source));
+
+        var keyboard = new SimulatedKeyboard
+        {
+            Name = "", Flags = 0x81, Macro = 241, SuperA = new(Keys108.SuperA, 7, 0x6800),
+            OrdinaryA = new(4, 99, 0x12345678)
+        };
+        var baseline = source with { State = await keyboard.ProfileAsync() };
+        var named = (await store.CreateAsync("Рабочий", baseline)).Profile!;
+        var settings = named.Settings;
+        var expected = baseline.State with
+        {
+            Profile = settings.Profile, Locks = settings.Locks, Assignments = settings.Assignments, MacroKeys = settings.MacroKeys
+        };
+        Check(BackupComparison.Differences(baseline.State, expected).SequenceEqual([new Change(Field.Profile)]) &&
+            named.Source.State.Profile == "" && settings.Profile == "Рабочий" &&
+            settings.Assignments.Contains(keyboard.SuperA) && keyboard.Attempts.Count == 0,
+            "only the name changes with a stored F13, macro, unknown mapping and lock bit");
     }
 }

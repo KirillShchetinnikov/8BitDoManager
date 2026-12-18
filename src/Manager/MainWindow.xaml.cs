@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private bool pending;
     private bool saveFailed;
     private readonly BackupHistory? history;
+    private readonly LocalProfiles? profiles;
     private Backup? current;
     private Exception? backupError;
     private Exception? cacheError;
@@ -38,16 +39,19 @@ public partial class MainWindow : Window
     private KeyboardState? DisplayedProfile => state ?? CachedProfile?.State;
 
     public MainWindow() : this(Preferences.Load(), WindowsHid.Discover, WindowsHid.ReadAsync,
-        new BackupHistory(Path.Combine(AppContext.BaseDirectory, "Backups"))) { }
+        new BackupHistory(Path.Combine(AppContext.BaseDirectory, "Backups")),
+        profiles: new LocalProfiles(Path.Combine(AppContext.BaseDirectory, "Profiles"))) { }
 
     internal MainWindow(Preferences preferences, Func<IReadOnlyList<HidDevice>> discover,
         Func<HidDevice, CancellationToken, Task<KeyboardState>> read, BackupHistory? history = null,
-        Action<Preferences>? save = null, Func<HidDevice, CancellationToken, Task<BluetoothInfo>>? readBluetooth = null)
+        Action<Preferences>? save = null, Func<HidDevice, CancellationToken, Task<BluetoothInfo>>? readBluetooth = null,
+        LocalProfiles? profiles = null)
     {
         this.discover = discover;
         this.read = read;
         this.readBluetooth = readBluetooth ?? BluetoothReader.ReadAsync;
         this.history = history;
+        this.profiles = profiles;
         this.save = save ?? (value => value.Save());
         settings = preferences;
         ui = new Presentation(settings.English);
@@ -190,6 +194,7 @@ public partial class MainWindow : Window
         Render();
         if (history != null && Backups.Visibility == Visibility.Visible)
             await Backups.ReloadAsync(history, token, manual ? saved : null);
+        if (Profiles.Visibility == Visibility.Visible) await LoadProfilesAsync();
     }
 
     private void BeginReading()
@@ -197,6 +202,7 @@ public partial class MainWindow : Window
         busy = true;
         UpdateRefreshButton();
         Backups.SetContext(ui, current, busy);
+        Profiles.SetContext(ui, current, busy);
         LayoutView.BeginReading();
         UpdateLighting();
         Status.Text = T("Чтение устройства…", "Reading device…");
@@ -250,6 +256,7 @@ public partial class MainWindow : Window
         ReadOnlyLabel.Text = T("Только чтение", "Read only");
         UpdateCaption();
         Backups.SetContext(ui, current, busy);
+        Profiles.SetContext(ui, current, busy);
         LanguageButton.Content = settings.English ? "RU" : "EN";
         LanguageButton.ToolTip = settings.English ? "Русский" : "English";
         ThemeButton.Content = settings.Dark ? "\uE706" : "\uE708";
@@ -271,7 +278,8 @@ public partial class MainWindow : Window
     {
         var profile = DisplayedProfile;
         var cached = CachedProfile;
-        CacheNote.Visibility = cached != null && Backups.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        CacheNote.Visibility = cached != null && (DevicePanel.Visibility == Visibility.Visible ||
+            LayoutView.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
         CacheNote.Text = "";
         if (cached != null)
         {

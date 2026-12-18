@@ -14,6 +14,7 @@ public partial class BackupsView : UserControl
     private BackupComparison? comparison;
     private IReadOnlyList<HistoryEntry> entries = [];
     private HistoryEntry? external;
+    internal HistoryEntry? External => external;
     private int generation;
     private bool loading;
     private bool reading;

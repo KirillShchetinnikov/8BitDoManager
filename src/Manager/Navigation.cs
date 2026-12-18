@@ -14,10 +14,15 @@ public partial class MainWindow
     {
         DevicePanel.Visibility = sender == DeviceButton ? Visibility.Visible : Visibility.Collapsed;
         LayoutView.Visibility = sender == KeyboardButton ? Visibility.Visible : Visibility.Collapsed;
+        Profiles.Visibility = sender == ProfilesButton ? Visibility.Visible : Visibility.Collapsed;
         Backups.Visibility = sender == BackupsButton ? Visibility.Visible : Visibility.Collapsed;
         Render();
         if (sender == BackupsButton && history != null) await Backups.ReloadAsync(history, lifetime.Token);
+        if (sender == ProfilesButton) await LoadProfilesAsync();
     }
+
+    private Task LoadProfilesAsync() => profiles != null && history != null
+        ? Profiles.ReloadAsync(profiles, history, Backups.External, lifetime.Token) : Task.CompletedTask;
 
     private void Resize(object sender, SizeChangedEventArgs e)
     {
@@ -52,6 +57,8 @@ public partial class MainWindow
         }
         Tab(DeviceButton, DevicePanel, T("Устройство", "Device"));
         Tab(KeyboardButton, LayoutView, T("Клавиатура", "Keyboard"));
+        Tab(ProfilesButton, Profiles, T("Профили", "Profiles"));
+        ProfilesButton.IsEnabled = profiles != null && history != null;
         Tab(BackupsButton, Backups, T("Копии", "Backups"));
         BackupsButton.IsEnabled = history != null;
         RenderDraft();

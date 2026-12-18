@@ -180,6 +180,51 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="FileItem" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Item" Padding="10,9" CornerRadius="8" Margin="0,1"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Item" Property="Background" Value="{DynamicResource Page}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Item" Property="Background" Value="{DynamicResource Tint}"/>
+                                <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="FileLabel">
+            <StackPanel ToolTip="{Binding Entry.Path}">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Ink}"/>
+                <TextBlock Text="{Binding Subtitle}" Margin="0,4,0,0" Style="{DynamicResource Hint}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="MappingRow">
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="20,8,4,8">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="5*"/><ColumnDefinition Width="175"/></Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource Tint}" Padding="12,5" CornerRadius="6" HorizontalAlignment="Left">
+                        <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" FontSize="14"/>
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{Binding Action}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Code}" FontFamily="Consolas" Style="{StaticResource Hint}"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
         <DrawingBrush x:Key="Dots" TileMode="Tile" Viewport="0,0,14,14" ViewportUnits="Absolute"
                       Viewbox="0,0,14,14" ViewboxUnits="Absolute">
             <DrawingBrush.Drawing>
@@ -229,6 +274,7 @@
                 <StackPanel x:Name="Navigation" Grid.ColumnSpan="2">
                     <Button x:Name="DeviceButton" Tag="&#xE7F8;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="KeyboardButton" Tag="&#xE765;" Click="Navigate" Style="{StaticResource Nav}"/>
+                    <Button x:Name="ProfilesButton" Tag="&#xE8F1;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="BackupsButton" Tag="&#xE8B7;" Click="Navigate" Style="{StaticResource Nav}"/>
                 </StackPanel>
                 <Border x:Name="DraftPanel" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,8" Padding="0,13,0,0"
@@ -270,6 +316,7 @@
                    Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <Grid x:Name="Workspace" Margin="24,21,24,21">
           <local:KeyboardView x:Name="LayoutView"/>
+          <local:ProfilesView x:Name="Profiles" Visibility="Collapsed"/>
           <local:BackupsView x:Name="Backups" Visibility="Collapsed"/>
           <Grid x:Name="DevicePanel" Visibility="Collapsed">
             <Grid.RowDefinitions>
@@ -339,22 +386,7 @@
                         <TextBlock x:Name="Empty" HorizontalAlignment="Center" Style="{StaticResource Hint}"/>
                         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 
-                            <ItemsControl x:Name="Mappings">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="20,8,4,8">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="5*"/><ColumnDefinition Width="175"/></Grid.ColumnDefinitions>
-                                                <Border Background="{DynamicResource Tint}" Padding="12,5" CornerRadius="6" HorizontalAlignment="Left">
-                                                    <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" FontSize="14"/>
-                                                </Border>
-                                                <TextBlock Grid.Column="1" Text="{Binding Action}" TextWrapping="Wrap" Margin="0,0,8,0"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding Code}" FontFamily="Consolas" Style="{StaticResource Hint}"/>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <ItemsControl x:Name="Mappings" ItemTemplate="{StaticResource MappingRow}"/>
                         </ScrollViewer>
                     </Grid>
                 </DockPanel>

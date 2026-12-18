@@ -19,6 +19,7 @@ internal static partial class Program
             {
                 if (args is ["--chrome"]) await ChromeAsync();
                 else if (args is ["--preview", var folder]) await PreviewAsync(folder);
+                else if (args is ["--profiles-preview", var profiles]) await ProfilesAsync(profiles);
                 else
                 {
                     LayoutChecks();
@@ -26,6 +27,7 @@ internal static partial class Program
                     await OfflineAsync();
                     await WirelessAsync(args is ["--cache-preview", var cacheFolder] ? cacheFolder : null);
                     await BackupsAsync(args is ["--backup-preview", var location] ? location : null);
+                    await ProfilesAsync(null);
                 }
                 app.Shutdown(0);
             }
