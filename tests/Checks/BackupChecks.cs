@@ -25,6 +25,7 @@ internal static partial class Offline
             Check(loaded.Device == snapshot.Device && loaded.CapturedAt == snapshot.CapturedAt &&
                 loaded.State.Responses.SequenceEqual(empty.Responses) && !original.Contains("vid_2dc8"),
                 "round trip includes device and all packets but no Windows path");
+            await CheckHistoryAsync(folder.FullName, snapshot, populated, multi);
 
             foreach (var state in new[] { populated, multi })
             {
