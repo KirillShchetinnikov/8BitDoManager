@@ -11,6 +11,7 @@ namespace BitDo.Manager;
 public partial class MainWindow : Window
 {
     private Preferences settings;
+    private readonly Action<Preferences> save;
     private readonly Func<IReadOnlyList<HidDevice>> discover;
     private readonly Func<HidDevice, CancellationToken, Task<KeyboardState>> read;
     private Presentation ui;
@@ -31,15 +32,25 @@ public partial class MainWindow : Window
         new BackupHistory(Path.Combine(AppContext.BaseDirectory, "Backups"))) { }
 
     internal MainWindow(Preferences preferences, Func<IReadOnlyList<HidDevice>> discover,
-        Func<HidDevice, CancellationToken, Task<KeyboardState>> read, BackupHistory? history = null)
+        Func<HidDevice, CancellationToken, Task<KeyboardState>> read, BackupHistory? history = null,
+        Action<Preferences>? save = null)
     {
         this.discover = discover;
         this.read = read;
         this.history = history;
+        this.save = save ?? (value => value.Save());
         settings = preferences;
         ui = new Presentation(settings.English);
         InitializeComponent();
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
+        LayoutView.Changed += RenderDraft;
+        LayoutView.Fold.Click += (_, _) =>
+        {
+            settings = settings with { ExternalCollapsed = !settings.ExternalCollapsed };
+            SavePreferences();
+        };
+        Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width));
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));
         ApplyTheme();
         Render();
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(OnDeviceChange);
@@ -62,15 +73,6 @@ public partial class MainWindow : Window
     }
 
     private async void Refresh(object sender, RoutedEventArgs e) => await LoadAsync(true);
-
-    private async void ToggleBackups(object sender, RoutedEventArgs e)
-    {
-        bool show = Backups.Visibility != Visibility.Visible;
-        DevicePanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        Backups.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        Render();
-        if (show && history != null) await Backups.ReloadAsync(history, lifetime.Token);
-    }
 
     internal async Task LoadAsync(bool force, bool manual = false)
     {
@@ -152,7 +154,7 @@ public partial class MainWindow : Window
 
     private void SavePreferences()
     {
-        try { settings.Save(); saveFailed = false; }
+        try { save(settings); saveFailed = false; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { saveFailed = true; }
         Render();
     }
@@ -166,15 +168,15 @@ public partial class MainWindow : Window
             Resources[name] = brush;
         }
 
-        ColorPair("Ink", "#2A2726", "#F2F5FB");
-        ColorPair("Muted", "#68635C", "#A4B3C9");
-        ColorPair("Page", "#F5F2EB", "#131920");
-        ColorPair("Card", "#FFFDF9", "#1D2530");
-        ColorPair("Line", "#E1DACE", "#374253");
-        ColorPair("Accent", "#AB3527", "#80DECA");
-        ColorPair("OnAccent", "#FFFFFF", "#131920");
-        ColorPair("Tint", "#FAE6DB", "#283E42");
-        ColorPair("Online", "#206648", "#80DECA");
+        ColorPair("Ink", "#302D31", "#FFF5E3");
+        ColorPair("Muted", "#69625D", "#C0B9AD");
+        ColorPair("Page", "#F2EEE5", "#242225");
+        ColorPair("Card", "#FFFCF6", "#312F31");
+        ColorPair("Line", "#D8D0C2", "#50494B");
+        ColorPair("Accent", "#B9392A", "#FF887A");
+        ColorPair("OnAccent", "#FFF9ED", "#2A1917");
+        ColorPair("Tint", "#F5DBD2", "#573331");
+        ColorPair("Online", "#347356", "#74D7BA");
         KeyboardPreview.Draw(Keyboard, settings.Dark);
     }
 
@@ -183,8 +185,6 @@ public partial class MainWindow : Window
     private void Render()
     {
         ReadOnlyLabel.Text = T("Только чтение", "Read only");
-        BackupsButton.Content = Backups.Visibility == Visibility.Visible ? T("Устройство", "Device") : T("Копии", "Backups");
-        BackupsButton.IsEnabled = history != null;
         Backups.SetContext(ui, current, busy);
         LanguageButton.Content = settings.English ? "RU" : "EN";
         LanguageButton.ToolTip = settings.English ? "Русский" : "English";
@@ -193,7 +193,8 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(ThemeButton, (string)ThemeButton.ToolTip);
         RefreshButton.IsEnabled = !busy;
         RefreshLabel.Text = busy ? T("Чтение…", "Reading…") : T("Обновить", "Refresh");
-        RefreshButton.ToolTip = "F5";
+        RefreshButton.ToolTip = RefreshLabel.Text + " (F5)";
+        System.Windows.Automation.AutomationProperties.SetName(RefreshButton, RefreshLabel.Text);
         ProfileLabel.Text = T("Профиль в памяти", "Stored profile");
         LocksLabel.Text = T("Блокировки", "Locks");
         MacrosLabel.Text = T("Макросы", "Macros");
@@ -249,6 +250,10 @@ public partial class MainWindow : Window
         if (backupError != null)
             warning += T(" Копия не сохранена. Проверьте папку Backups и права на запись.",
                          " Backup failed. Check the Backups folder and write permissions.");
+        if (LayoutView.SetContext(ui, device, state, busy, settings.ExternalCollapsed, Status.Text))
+            warning += T(" Черновик сброшен. Данные клавиатуры изменились или недоступны.",
+                         " Draft cleared. Keyboard settings changed or are unavailable.");
+        RenderNavigation();
         Alert.Text = warning;
         Alert.ToolTip = problem?.Message ?? backupError?.Message;
         Alert.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;

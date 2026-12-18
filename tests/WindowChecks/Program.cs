@@ -21,6 +21,7 @@ internal static partial class Program
                 else
                 {
                     LayoutChecks();
+                    await KeyboardAsync(args is ["--keyboard-preview", var output] ? output : null);
                     await OfflineAsync();
                     await BackupsAsync(args is ["--backup-preview", var location] ? location : null);
                 }
@@ -112,6 +113,8 @@ internal static partial class Program
         {
             var window = new MainWindow(new(Dark: dark), () => devices, (_, _) => Task.FromResult(state));
             await window.LoadAsync(true);
+            await RenderWindowAsync(window, folder, dark ? "usb-dark" : "usb-light", 1340, 778);
+            window.DeviceButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             var view = (FrameworkElement)window.Content;
             foreach (var size in new[] { new Size(1000, 770), new Size(800, 570) })
             {

@@ -1,0 +1,174 @@
+using BitDo.Devices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace BitDo.Manager;
+
+public partial class KeyboardView : UserControl
+{
+    private sealed record Choice(string Name, string Shortcut, DraftAction Action);
+    private readonly Dictionary<int, KeyButton> keys = [];
+    private readonly KeyboardDraft draft = new();
+    private Presentation ui = new(false);
+    private KeyboardState? state;
+    private int selected = 233;
+    internal IReadOnlyDictionary<int, KeyButton> Keys => keys;
+    internal IReadOnlyDictionary<byte, DraftAction> Changes => draft.Changes;
+    internal int Selected => selected;
+    internal event Action? Changed;
+
+    public KeyboardView()
+    {
+        InitializeComponent();
+        Board.Children.Add(new Housing(false) { Width = Board.Width, Height = Board.Height });
+        Pads.Children.Add(new Housing(true) { Width = Pads.Width, Height = Pads.Height });
+        foreach (var cap in RetroLayout.Board.Concat(RetroLayout.External))
+        {
+            var button = new KeyButton(cap);
+            keys.Add(cap.Id, button);
+            var canvas = button.External ? Pads : Board;
+            canvas.Children.Add(button);
+            Canvas.SetLeft(button, button.External ? 9 + (int)cap.X / 2 * 250 + cap.X % 2 * 114 : 25.5 + cap.X * 50);
+            Canvas.SetTop(button, button.External ? 3 : cap.Y == 0 ? 71.5 : 83.5 + cap.Y * 50);
+            button.Click += (_, _) => SelectKey(cap.Id);
+        }
+        Actions.Checked += (_, _) => Render();
+        Legends.Checked += (_, _) => Render();
+        SizeChanged += (_, _) =>
+        {
+            Legend.Visibility = ActualWidth >= 805 ? Visibility.Visible : Visibility.Collapsed;
+            ChoiceIcon.Visibility = ActualWidth >= 895 ? Visibility.Visible : Visibility.Collapsed;
+            bool tight = ActualHeight < 700;
+            Header.Margin = new Thickness(0, 0, 0, tight ? 7 : 17);
+            Fold.Margin = tight ? new Thickness(0, 3, 0, 1) : new Thickness(0, 11, 0, 5);
+            Fold.Height = tight ? 32 : 40;
+            Editor.Margin = new Thickness(0, tight ? 6 : 17, 0, 0);
+            Editor.Padding = new Thickness(16, tight ? 7 : 16, 16, tight ? 7 : 16);
+        };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { Options.IsOpen = false; ReleaseKeys(); } };
+    }
+
+    private string T(string ru, string en) => ui.T(ru, en);
+
+    internal bool SetContext(Presentation presentation, HidDevice? device, KeyboardState? current,
+        bool busy, bool collapsed, string status)
+    {
+        ui = presentation;
+        state = busy ? null : current;
+        bool discarded = !busy && draft.Update(device, current);
+        if (state == null) { Options.IsOpen = false; ReleaseKeys(); }
+        Connection.Text = state == null ? status : "USB";
+        Connection.ToolTip = status;
+        Connection.Foreground = Signal.Fill = (Brush)FindResource(state == null ? "Muted" : "Online");
+        SelectedLabel.Text = T("Выбрана", "Selected");
+        PressedLabel.Text = T("Нажата", "Pressed");
+        EditedLabel.Text = T("Изменена", "Changed");
+        Legends.Content = T("Клавиши", "Keys");
+        Actions.Content = T("Назначения", "Assignments");
+        ExternalTitle.Text = T("Внешние кнопки", "External buttons");
+        Chevron.Text = collapsed ? "\uE70D" : "\uE70E";
+        Modules.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        Fold.ToolTip = collapsed ? T("Развернуть K1–K8", "Expand K1–K8") : T("Свернуть K1–K8", "Collapse K1–K8");
+        AutomationProperties.SetName(Fold, (string)Fold.ToolTip);
+        CurrentLabel.Text = T("На клавиатуре", "On keyboard");
+        DraftLabel.Text = T("В черновике", "Draft");
+        Undo.Content = T("↶  Отменить", "↶  Undo");
+        Choices.ItemsSource = DraftAction.Choices.Select(a => new Choice(a.Title(ui), a.Shortcut, a)).ToArray();
+        Render();
+        return discarded;
+    }
+
+    private void Render()
+    {
+        var mapped = state == null ? new Dictionary<byte, string>() :
+            ui.Rows(state, false).ToDictionary(row => row.Id, row => row.Action);
+        foreach (var (id, button) in keys)
+        {
+            var cap = button.Cap;
+            byte code = cap.Editable ? (byte)id : (byte)0;
+            var edit = Changes.GetValueOrDefault(code);
+            var value = mapped.GetValueOrDefault(code);
+            string original = !cap.Editable ? T("Служебная клавиша", "Fixed key") :
+                state == null ? T("Нет данных", "No data") : value ?? cap.Name;
+            string description = $"{cap.Name} · {original}" + (edit == null ? "" : $" → {edit.Shortcut}");
+            string? caption = edit?.Shortcut ?? value;
+            if (caption == T("Не назначено", "Unassigned")) caption = button.External ? null : "—";
+            if (!button.External && Actions.IsChecked != true) caption = null;
+            button.Update(selected == id, edit != null, caption, description);
+            if (selected != id) continue;
+
+            Thumbnail.Text = cap.Legend.Length is > 0 and <= 3 ? cap.Legend : "⌨";
+            KeyName.Text = cap.Name;
+            KeyCode.Text = cap.Editable ? $"HID 0x{code:X2}" : "Retro 108";
+            Actual.Text = original;
+            Actual.ToolTip = description;
+            Choose.IsEnabled = cap.Editable && state != null;
+            ChoiceIcon.Text = edit == null ? "\uE70F" : "\uE765";
+            ChoiceText.Text = !Choose.IsEnabled ? "—" : edit?.Title(ui) ?? T("Выбрать действие", "Choose action");
+            ShortcutBox.Visibility = edit == null ? Visibility.Collapsed : Visibility.Visible;
+            Shortcut.Text = edit?.Shortcut;
+            Choose.ToolTip = ChoiceText.Text + (edit == null ? "" : " · " + edit.Shortcut);
+            AutomationProperties.SetName(Choose, (string)Choose.ToolTip);
+            Undo.IsEnabled = edit != null;
+        }
+    }
+
+    internal void SelectKey(int id)
+    {
+        selected = id;
+        Render();
+        Changed?.Invoke();
+    }
+
+    internal void ReleaseKeys()
+    {
+        foreach (var key in keys.Values) key.SetHeld(false);
+    }
+
+    private void OpenChoices(object sender, RoutedEventArgs e)
+    {
+        if (!Choose.IsEnabled) return;
+        var action = Changes.GetValueOrDefault((byte)selected);
+        Choices.SelectedItem = Choices.Items.Cast<Choice>().FirstOrDefault(item => item.Action == action) ?? Choices.Items[0];
+        Options.IsOpen = true;
+        Choices.ScrollIntoView(Choices.SelectedItem);
+        Choices.UpdateLayout();
+        (Choices.ItemContainerGenerator.ContainerFromIndex(Choices.SelectedIndex) as ListBoxItem)?.Focus();
+    }
+
+    private void ChooseItem(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBoxItem { DataContext: Choice item }) Apply(item);
+    }
+
+    private void ChoiceKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { Options.IsOpen = false; Choose.Focus(); }
+        else if (e.Key is Key.Enter or Key.Space && Choices.SelectedItem is Choice choice) Apply(choice);
+        else return;
+        e.Handled = true;
+    }
+
+    private void Apply(Choice item)
+    {
+        Options.IsOpen = false;
+        if (!Choose.IsEnabled || state == null) return;
+        draft.Set((byte)selected, item.Action);
+        Choose.Focus();
+        Render();
+        Changed?.Invoke();
+    }
+
+    private void UndoSelected(object sender, RoutedEventArgs e) => Revert((byte)selected);
+
+    internal void Revert(byte? code)
+    {
+        if (code.HasValue) draft.Set(code.Value, null);
+        else draft.Clear();
+        Render();
+        Changed?.Invoke();
+    }
+}

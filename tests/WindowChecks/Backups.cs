@@ -69,13 +69,13 @@ internal static partial class Program
                 "preview affects neither live data nor transport");
             if (previewFolder != null)
             {
-                await RenderBackupsAsync(window, previewFolder, "light", 1000, 770);
+                await RenderWindowAsync(window, previewFolder, "backups-light", 1000, 770);
                 var dark = new MainWindow(new(Dark: true, English: true), () => devices, Read, history);
                 await dark.LoadAsync(true);
                 dark.BackupsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 for (int i = 0; i < 100 && dark.Backups.History.Items.Count == 0; i++) await Task.Delay(20);
                 dark.Backups.History.SelectedIndex = 1;
-                await RenderBackupsAsync(dark, previewFolder, "dark", 800, 570);
+                await RenderWindowAsync(dark, previewFolder, "backups-dark", 800, 570);
                 dark.Close();
             }
 
@@ -107,7 +107,7 @@ internal static partial class Program
         finally { temp.Delete(recursive: true); }
     }
 
-    private static async Task RenderBackupsAsync(MainWindow window, string folder, string mode, int width, int height)
+    private static async Task RenderWindowAsync(MainWindow window, string folder, string mode, int width, int height)
     {
         var view = (FrameworkElement)window.Content;
         view.Measure(new Size(width, height));
@@ -118,7 +118,7 @@ internal static partial class Program
         bitmap.Render(view);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var output = File.Create(Path.Combine(folder, $"backups-{mode}.png"));
+        using var output = File.Create(Path.Combine(folder, $"{mode}.png"));
         encoder.Save(output);
     }
 }

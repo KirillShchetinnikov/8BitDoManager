@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace BitDo.Manager;
 
-internal sealed record Preferences(bool Dark = false, bool English = false)
+internal sealed record Preferences(bool Dark = false, bool English = false, bool ExternalCollapsed = false)
 {
     private static readonly string FileName = Path.Combine(AppContext.BaseDirectory, "8BitDoManager.settings.json");
 
@@ -26,7 +26,7 @@ internal sealed record Preferences(bool Dark = false, bool English = false)
     }
 }
 
-internal sealed record Row(string Key, string Action, string Code);
+internal sealed record Row(byte Id, string Key, string Action, string Code);
 
 internal sealed class Presentation(bool english)
 {
@@ -53,7 +53,7 @@ internal sealed class Presentation(bool english)
             string action = Describe(assignment);
             if (state.MacroKeys.Contains(key))
                 action = T("Макрос", "Macro") + (assignment == null ? "" : $" · {action}");
-            yield return new(Keys108.Name(key), action, assignment?.Hex ?? "—");
+            yield return new(key, Keys108.Name(key), action, assignment?.Hex ?? "—");
         }
     }
 
