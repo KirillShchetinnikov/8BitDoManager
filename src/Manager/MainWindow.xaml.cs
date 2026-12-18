@@ -72,10 +72,14 @@ public partial class MainWindow : Window
         CommandBindings.Add(new CommandBinding(NavigationCommands.Refresh, Refresh));
     }
 
+    // A receiver can stay plugged in alongside a wired or Bluetooth keyboard.
+    private bool MultipleKeyboards => device != null && devices.Count(d =>
+        device.IsBluetooth ? d.IsBluetooth : d.CanRead && d.IsReceiver == device.IsReceiver) > 1;
+
     private void UpdateLighting()
     {
         bool active = IsActive && LayoutView.Visibility == Visibility.Visible && !busy &&
-            (bluetooth != null || (state != null && devices.Count(d => d.CanRead) == 1));
+            (bluetooth != null || (state != null && !MultipleKeyboards));
         if (!active) lighting.Disable();
         bool available = active && device != null && lighting.Enable(new WindowInteropHelper(this).Handle, device);
         LayoutView.PressedLabel.Opacity = available ? 1 : .65;
@@ -142,7 +146,7 @@ public partial class MainWindow : Window
                     try { saved = await Task.Run(() => history.AddAsync(current, token), token); }
                     catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
                     {
-                        // Archive errors should not hide a successful USB reading.
+                        // Archive errors should not hide a successful reading.
                         backupError = ex;
                     }
                 }
@@ -239,24 +243,31 @@ public partial class MainWindow : Window
 
         bool ready = state != null;
         bool connected = ready || bluetooth != null;
+        bool receiver = device is { CanRead: true, IsReceiver: true };
         Status.Foreground = (Brush)Resources[connected ? "Online" : "Muted"];
         Dot.Fill = Status.Foreground;
-        Model.Text = device?.Model ?? "8BitDo";
+        Model.Text = receiver ? "Retro 108" : device?.Model ?? "8BitDo";
         Status.Text = busy ? T("Чтение устройства…", "Reading device…") :
+            receiver && problem != null ? T("Обнаружен приёмник 2,4 ГГц", "2.4 GHz receiver detected") :
             problem != null ? T("Ошибка чтения", "Read failed") :
             device == null ? T("Устройство не найдено", "No device found") :
             bluetooth != null ? T("Подключена по Bluetooth", "Connected via Bluetooth") :
+            ready && receiver ? T("Подключена по 2,4 ГГц", "Connected via 2.4 GHz") :
             ready ? T("Подключена по USB", "Connected via USB") :
             T("Обнаружено устройство", "Device detected");
         Keyboard.Opacity = connected ? 1 : .45;
-        Keyboard.Visibility = device is { Product: not 0x5209 } ? Visibility.Hidden : Visibility.Visible;
+        Keyboard.Visibility = device is { Product: not 0x5209 } && !receiver ? Visibility.Hidden : Visibility.Visible;
 
-        Detail.Text = device == null ? T("Подключите Retro 108 по USB или Bluetooth", "Connect a Retro 108 via USB or Bluetooth") :
+        Detail.Text = device == null ? T("Подключите Retro 108 по USB, Bluetooth или 2,4 ГГц", "Connect a Retro 108 via USB, Bluetooth or 2.4 GHz") :
             $"{device.Vendor:X4} : {device.Product:X4}   /   " +
-            (device.IsBluetooth ? "Bluetooth LE" : device.CanRead ? "HID 02   ·   008C / 0001" : $"HID {device.UsagePage:X4} / {device.Usage:X4}");
-        Revision.Text = device?.IsBluetooth == true ? T("Ревизия   ", "Revision   ") + device.UsbRevision :
+            (device.IsBluetooth ? "Bluetooth LE" : receiver ? "HID 01   ·   008C / 0001" :
+             device.CanRead ? "HID 02   ·   008C / 0001" : $"HID {device.UsagePage:X4} / {device.Usage:X4}");
+        Revision.Text = receiver ? T("Ревизия адаптера   ", "Receiver revision   ") + device!.UsbRevision :
+            device?.IsBluetooth == true ? T("Ревизия   ", "Revision   ") + device.UsbRevision :
             T("USB-ревизия   ", "USB revision   ") + (device?.IsUsb == true ? device.UsbRevision : "—");
         Firmware.Text = T("Прошивка   ", "Firmware   ") + (bluetooth?.Firmware ?? state?.Firmware ?? "—");
+        Firmware.ToolTip = receiver ? T("Для версии прошивки клавиатуры подключите её по USB или Bluetooth.",
+            "Connect via USB or Bluetooth to see the keyboard firmware version.") : null;
         Battery.Text = T("Заряд   ", "Battery   ") + (bluetooth?.BatteryLevel is byte level ? $"{level}%" :
             state?.BatteryEstimate is byte b ? $"≈ {b}%" : "—");
         Battery.ToolTip = device?.IsBluetooth == true ? null :
@@ -269,6 +280,8 @@ public partial class MainWindow : Window
             string.Join(", ", state.MacroKeys.Select(Keys108.Name));
         string? warning = problem switch
         {
+            TimeoutException or ReceiverOfflineException when receiver => T("Включите режим 2,4 ГГц, нажмите клавишу и обновите данные (F5).",
+                "Switch to 2.4 GHz, press a key and refresh (F5)."),
             TimeoutException => T("Время ожидания истекло. Проверьте подключение и повторите чтение.",
                                   "Read timed out. Check the connection and try again."),
             InvalidDataException => T("Неполный или неожиданный ответ. Повторите чтение.",
@@ -277,9 +290,9 @@ public partial class MainWindow : Window
                           "Could not read the device. Check the connection and try again."),
             _ when device is { CanRead: false, IsBluetooth: false } => T("Для чтения настроек подключите Retro 108 кабелем USB.",
                                                     "Connect a Retro 108 by USB cable to read settings."),
-            _ when devices.Count(d => d.CanRead || d.IsBluetooth) > 1 => T("Показана первая из подключённых Retro 108.",
+            _ when MultipleKeyboards => T("Показана первая из подключённых Retro 108.",
                                                           "Showing the first connected Retro 108."),
-            _ when state != null && (state.Firmware == null || state.BatteryEstimate == null) ||
+            _ when state != null && ((!receiver && state.Firmware == null) || state.BatteryEstimate == null) ||
                 bluetooth != null && (bluetooth.Firmware == null || bluetooth.BatteryLevel == null) =>
                 T("Часть сведений об устройстве недоступна.", "Some device information is unavailable."),
             _ => null
@@ -297,8 +310,8 @@ public partial class MainWindow : Window
         Alert.ToolTip = problem?.Message ?? backupError?.Message;
         Alert.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;
         Empty.Text = busy ? T("Чтение устройства…", "Reading device…") :
-            bluetooth != null ? T("Для чтения профиля, назначений и макросов подключите кабель USB.",
-                                  "Connect a USB cable to read the profile, assignments and macros.") :
+            bluetooth != null ? T("Для чтения профиля и макросов используйте USB или приёмник 2,4 ГГц.",
+                                  "Use USB or the 2.4 GHz receiver to read the profile and macros.") :
             T("Нет данных", "No data");
         Empty.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
         All.IsEnabled = Additional.IsEnabled = ready;

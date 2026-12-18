@@ -24,7 +24,7 @@ internal static partial class Program
                     LayoutChecks();
                     await KeyboardAsync(args is ["--keyboard-preview", var output] ? output : null);
                     await OfflineAsync();
-                    await BluetoothAsync();
+                    await WirelessAsync();
                     await BackupsAsync(args is ["--backup-preview", var location] ? location : null);
                 }
                 app.Shutdown(0);
@@ -76,7 +76,7 @@ internal static partial class Program
         Verify(window.Mappings.Items.Count == 0 && reads == 0, "no stale data before connection");
         devices = [keyboard with { Product = 0x520A }];
         await window.LoadAsync(false);
-        Verify(window.Alert.Visibility == Visibility.Visible && reads == 0, "receiver is detect-only");
+        Verify(window.Alert.Visibility == Visibility.Visible && reads == 0, "unknown receiver interface is detect-only");
         Verify(window.Keyboard.Visibility == Visibility.Hidden, "other products do not show the USB Retro 108 illustration");
         devices = [keyboard];
         await window.LoadAsync(false);
@@ -107,7 +107,7 @@ internal static partial class Program
         english.Close();
     }
 
-    private static async Task BluetoothAsync()
+    private static async Task WirelessAsync()
     {
         var usb = new HidDevice(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
         var ble = new HidDevice(
@@ -156,6 +156,22 @@ internal static partial class Program
         Verify(window.LayoutView.Connection.Text == "USB" && window.LayoutView.Choose.IsEnabled &&
             window.Backups.CreateButton.IsEnabled && usbReads == 2, "return to wired profile");
         window.Close();
+
+        var receiver = usb with { Product = 0x520a, Revision = 0x108, Path = @"\\?\hid#vid_2dc8&pid_520a&mi_01#test" };
+        bool reachable = true;
+        var radio = new MainWindow(new(), () => [receiver], (_, _) => reachable
+            ? Task.FromResult(Sample(true) with { Firmware = null, BatteryEstimate = 100 })
+            : throw new ReceiverOfflineException());
+        await radio.LoadAsync(true);
+        Verify(radio.Status.Text.Contains("2,4 ГГц") && radio.LayoutView.Connection.Text == "2,4 ГГц" &&
+            radio.Revision.Text.Contains("адаптера") && radio.Firmware.Text.EndsWith("—") &&
+            radio.Alert.Visibility == Visibility.Collapsed && radio.Keyboard.Visibility == Visibility.Visible &&
+            radio.Backups.CreateButton.IsEnabled && radio.LayoutView.Choose.IsEnabled, "receiver profile and adapter identity");
+        reachable = false;
+        await radio.LoadAsync(true);
+        Verify(radio.Mappings.Items.Count == 0 && !radio.Backups.CreateButton.IsEnabled &&
+            radio.Status.Text.Contains("приёмник") && radio.Alert.Text.Contains("F5"), "no stale profile when only receiver remains");
+        radio.Close();
     }
 
     // Explicit, local visual check. Read the actual device without creating any backups.
@@ -167,7 +183,7 @@ internal static partial class Program
         {
             var window = new MainWindow(new(Dark: dark), () => devices, WindowsHid.ReadAsync);
             await window.LoadAsync(true);
-            string mode = selected.IsBluetooth ? "Bluetooth" : "USB";
+            string mode = selected.IsBluetooth ? "Bluetooth" : selected.IsReceiver ? "2,4" : "USB";
             Verify(window.LayoutView.Connection.Text.Contains(mode) && window.Alert.Visibility != Visibility.Visible,
                 $"live {mode} connection");
             await RenderWindowAsync(window, folder, mode.ToLowerInvariant() + (dark ? "-dark" : "-light"), 1340, 778);

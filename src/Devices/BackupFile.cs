@@ -83,8 +83,9 @@ public static class BackupFile
     {
         token.ThrowIfCancellationRequested();
         var state = backup.State;
-        if (backup.CapturedAt == default || backup.Device is not { Vendor: 0x2DC8, Product: 0x5209, UsagePage: 140, Usage: 1 } ||
-            state.Responses.Count is < 14 or > 134 || state.Responses.Any(s =>
+        bool receiver = backup.Device is { Product: 0x520A };
+        if (backup.CapturedAt == default || backup.Device is not { Vendor: 0x2DC8, Product: 0x5209 or 0x520A, UsagePage: 140, Usage: 1 } ||
+            state.Responses.Count < 14 || state.Responses.Count > (receiver ? 268 : 134) || state.Responses.Any(s =>
                 s is null || s.Length is 0 or > 66 || s.Length % 2 != 0 || !s.All(char.IsAsciiHexDigit)))
             throw new InvalidDataException("Retro 108");
 
@@ -92,7 +93,7 @@ public static class BackupFile
         // A syntactically valid JSON file or a matching digest alone cannot establish completeness.
         using var replay = new Replay(state.Responses);
         KeyboardState decoded;
-        try { decoded = await Retro108.ReadAsync(replay, token).ConfigureAwait(false); }
+        try { decoded = await Retro108.ReadAsync(replay, token, receiver).ConfigureAwait(false); }
         catch (DecoderFallbackException ex) { throw new InvalidDataException("UTF-16", ex); }
         if (!state.Responses.SequenceEqual(decoded.Responses) || state.Profile != decoded.Profile ||
             state.Locks != decoded.Locks || !state.Assignments.SequenceEqual(decoded.Assignments) ||

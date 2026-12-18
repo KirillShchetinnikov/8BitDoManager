@@ -4,6 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace BitDo.Devices;
 
+public sealed class ReceiverOfflineException() : IOException("No keyboard link on the 2.4 GHz receiver.");
+
 public sealed record KeyboardState(string Profile, byte Locks,
     IReadOnlyList<Assignment> Assignments, IReadOnlyList<byte> MacroKeys,
     string? Firmware, byte? BatteryEstimate)
@@ -19,18 +21,18 @@ public sealed record Assignment(byte Key, byte Type, uint Value)
 }
 
 // Wire reference: OpenBitdo, dossiers/5209/jp108_hid.toml. No mode change or handshake.
-internal sealed class Retro108(Stream stream, CancellationToken token)
+internal sealed class Retro108(Stream stream, CancellationToken token, bool receiver)
 {
     private readonly List<string> responses = [];
     private enum Query : byte { Battery = 0x06, Profile = 0x80, Index = 0x81, Macros = 0x82, Mapping = 0x83, Locks = 0x88 }
 
-    public static async Task<KeyboardState> ReadAsync(Stream stream, CancellationToken token)
+    public static async Task<KeyboardState> ReadAsync(Stream stream, CancellationToken token, bool receiver = false)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
-            return await new Retro108(stream, limit.Token).ReadProfileAsync();
+            return await new Retro108(stream, limit.Token, receiver).ReadProfileAsync();
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -69,6 +71,13 @@ internal sealed class Retro108(Stream stream, CancellationToken token)
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(1000);
         var report = await ReadReportAsync(timeout.Token);
+        // The 520A follows a reply with a fixed status packet. Keep it in the capture,
+        // skip at most one between replies and share the original timeout.
+        if (receiver && responses.Count > 1 && report is [0x54, 0xE4, 8, ..] &&
+            !report.AsSpan(3).ContainsAnyExcept((byte)0))
+            report = await ReadReportAsync(timeout.Token);
+        if (receiver && report is [0x54, 0xE4, 2, ..] && !report.AsSpan(3).ContainsAnyExcept((byte)0))
+            throw new ReceiverOfflineException();
         if (report[0] != 0x54 || report[1] != (byte)command ||
             (command == Query.Mapping && report[2] != key))
             throw new InvalidDataException($"HID 0x{(byte)command:X2} / 0x{key:X2}");
@@ -77,6 +86,15 @@ internal sealed class Retro108(Stream stream, CancellationToken token)
 
     private async Task<KeyboardState> ReadProfileAsync()
     {
+        // The receiver alone can enumerate without a keyboard. Require the paired 5209
+        // to identify itself. The B2 version command would identify the receiver instead.
+        byte? estimate = null;
+        if (receiver)
+        {
+            var identity = await QueryAsync(Query.Battery);
+            if (!IsRetro108(identity)) throw new InvalidDataException("Receiver keyboard ID");
+            if (identity[11] <= 100) estimate = identity[11];
+        }
         string profile = await ReadNameAsync();
         byte locks = (await QueryAsync(Query.Locks))[2];
         var macros = await ReadMacrosAsync();
@@ -93,23 +111,27 @@ internal sealed class Retro108(Stream stream, CancellationToken token)
         }
         // Optional telemetry may differ between revisions. Stop on an unexpected response.
         string? firmware = null;
-        byte? estimate = null;
-        try
+        if (!receiver)
         {
-            firmware = await ReadFirmwareAsync();
-            var battery = await QueryAsync(Query.Battery);
-            if (BinaryPrimitives.ReadUInt16LittleEndian(battery.AsSpan(4)) == 0x2DC8 &&
-                BinaryPrimitives.ReadUInt16LittleEndian(battery.AsSpan(6)) == 0x5209 && battery[11] <= 100)
-                estimate = battery[11];
+            try
+            {
+                firmware = await ReadFirmwareAsync();
+                var battery = await QueryAsync(Query.Battery);
+                if (IsRetro108(battery) && battery[11] <= 100) estimate = battery[11];
+            }
+            catch (InvalidDataException) { }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
         }
-        catch (InvalidDataException) { }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
         token.ThrowIfCancellationRequested();
         return new(profile, locks, assignments.AsReadOnly(), macros.AsReadOnly(), firmware, estimate)
         {
             Responses = responses.AsReadOnly()
         };
     }
+
+    private static bool IsRetro108(byte[] battery) =>
+        BinaryPrimitives.ReadUInt16LittleEndian(battery.AsSpan(4)) == 0x2DC8 &&
+        BinaryPrimitives.ReadUInt16LittleEndian(battery.AsSpan(6)) == 0x5209;
 
     // Exact read-version request used by the vendor's -r mode. Never accept a command or payload from callers.
     private async Task<string> ReadFirmwareAsync()

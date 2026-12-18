@@ -12,7 +12,13 @@ if (args is ["--discover"] or ["--read"])
         }
         if (device.CanRead && args is ["--read"])
         {
-            var state = await WindowsHid.ReadAsync(device, CancellationToken.None);
+            KeyboardState state;
+            try { state = await WindowsHid.ReadAsync(device, CancellationToken.None); }
+            catch (ReceiverOfflineException)
+            {
+                Console.WriteLine("2.4 GHz receiver present without a keyboard link");
+                continue;
+            }
             Console.WriteLine($"Firmware={state.Firmware ?? "?"}, battery estimate={state.BatteryEstimate?.ToString() ?? "?"}");
             Console.WriteLine($"Profile length={state.Profile.Length}, locks={state.Locks:X2}, mappings={state.Assignments.Count}, macros={state.MacroKeys.Count}");
             foreach (var a in state.Assignments) Console.WriteLine($"{Keys108.Name(a.Key)} {a.Hex}");

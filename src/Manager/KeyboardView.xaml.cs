@@ -60,7 +60,8 @@ public partial class KeyboardView : UserControl
         bluetooth = !busy && info != null;
         bool discarded = !busy && draft.Update(device, current);
         if (state == null) { Options.IsOpen = false; ReleaseKeys(); }
-        Connection.Text = bluetooth ? "Bluetooth" : state == null ? status : "USB";
+        Connection.Text = bluetooth ? "Bluetooth" : state == null ? status :
+            device?.IsReceiver == true ? T("2,4 ГГц", "2.4 GHz") : "USB";
         Connection.ToolTip = status;
         Connection.Foreground = Signal.Fill = (Brush)FindResource(state != null || bluetooth ? "Online" : "Muted");
         SelectedLabel.Text = T("Выбрана", "Selected");
@@ -92,7 +93,7 @@ public partial class KeyboardView : UserControl
             var edit = Changes.GetValueOrDefault(code);
             var value = mapped.GetValueOrDefault(code);
             string original = !cap.Editable ? T("Служебная клавиша", "Fixed key") :
-                bluetooth ? T("Нужен кабель USB", "USB cable required") :
+                bluetooth ? T("Нужен USB или 2,4 ГГц", "Use USB or 2.4 GHz") :
                 state == null ? T("Нет данных", "No data") : value ?? cap.Name;
             string description = $"{cap.Name} · {original}" + (edit == null ? "" : $" → {edit.Shortcut}");
             string? caption = edit?.Shortcut ?? value;

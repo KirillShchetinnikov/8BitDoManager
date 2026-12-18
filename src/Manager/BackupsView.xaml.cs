@@ -220,14 +220,15 @@ public partial class BackupsView : UserControl
         var state = copy.State;
         CopyTitle.Text = $"Retro 108   ·   {copy.CapturedAt.LocalDateTime:dd.MM.yyyy  HH:mm:ss}";
         CopyTitle.ToolTip = Selected!.Path;
-        Meta.Text = $"USB {copy.Device.Revision >> 8:X}.{copy.Device.Revision & 255:X2}   ·   " +
+        var source = copy.Device.Product == 0x520A ? T("Приёмник 2,4 ГГц", "2.4 GHz receiver") : "USB";
+        Meta.Text = $"{source} {copy.Device.Revision >> 8:X}.{copy.Device.Revision & 255:X2}   ·   " +
                     T("Прошивка ", "Firmware ") + (state.Firmware ?? "—") + "   ·   " +
                     T("Ответов HID ", "HID reports ") + state.Responses.Count;
         NowLabel.ToolTip = live?.CapturedAt.LocalDateTime.ToString("G");
         Status.Text = comparison.Status switch
         {
             Compatibility.Match => T("Модель, ревизия и прошивка совпадают", "Model, revision and firmware match"),
-            Compatibility.DeviceMismatch => T("Другая модель или USB-ревизия", "Device or USB revision differs"),
+            Compatibility.DeviceMismatch => T("Другая модель, ревизия или тип подключения", "Device, revision or connection differs"),
             Compatibility.MissingFirmware => T("Версия прошивки неизвестна", "Firmware version unknown"),
             Compatibility.FirmwareMismatch => T("Прошивка устройства отличается", "Device firmware differs"),
             _ => T("Нет текущих данных устройства", "No current device data")

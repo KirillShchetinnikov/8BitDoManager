@@ -110,6 +110,7 @@ internal static partial class Offline
         Check(state.Profile == "A" && state.MacroKeys.Count == 8 && state.Assignments.Count == 16 &&
             multi.Sent.Count == 32 && state.BatteryEstimate == null, "continuation reports and legacy name");
         await CheckBackupsAsync(usb, emptyState, populated, state);
+        await CheckReceiverAsync(usb, bluetooth, buttons);
 
         await Reject<InvalidDataException>("short frame", [0x54, 0x80]);
         await Reject<InvalidDataException>("wrong report", new byte[33]);
@@ -125,6 +126,50 @@ internal static partial class Offline
         try { await Retro108.ReadAsync(cancelled, new CancellationToken(true)); throw new Exception("cancel"); }
         catch (OperationCanceledException) { Check(cancelled.Sent.Count == 0, "cancel before send"); }
         Console.WriteLine($"{passed} checks passed");
+    }
+
+    private static async Task CheckReceiverAsync(HidDevice usb, HidDevice bluetooth, byte[][] buttons)
+    {
+        var radio = usb with { Product = 0x520a, Revision = 0x108, Path = @"\\?\hid#vid_2dc8&pid_520a&mi_01#test" };
+        Check(radio.CanRead && radio.IsReceiver && !usb.IsReceiver &&
+            !new HidDevice[] { radio with { Path = radio.Path.Replace("01#", "02#") },
+                radio with { Product = 0x5209 }, radio with { OutputLength = 32 }, radio with { UsagePage = 1 }
+            }.Any(d => d.CanRead), "receiver requires 520A MI_01 and the complete 33-byte interface");
+        Check(WindowsHid.OrderDevices([radio, bluetooth, usb]).SequenceEqual([usb, bluetooth, radio]) &&
+            radio.MatchesKeyboard(@"\\?\HID#VID_2DC8&PID_520A&MI_02&Col05#test") &&
+            !radio.MatchesKeyboard(usb.Path), "a plugged receiver cannot hide Bluetooth or capture wired input");
+        var ack = Packet(0xe4, 8);
+        var battery = Packet(6, 26, 0, 0xC8, 0x2D, 9, 0x52, 20, 1, 9, 100, 2);
+        byte[][] data = [battery, Profile, Locks, Packet(0x82, 240), Packet(0x81, 233, 7),
+            Packet(0x83, 233, 7, 0xe0, 6), .. buttons.Skip(1)];
+        var packets = data.SelectMany((report, i) => i == 0 ? new[] { report } : [ack, report]).ToArray();
+        using var stream = new Reports(packets);
+        var profile = await Retro108.ReadAsync(stream, default, receiver: true);
+        Check(profile.BatteryEstimate == 100 && profile.Firmware == null && !stream.Sent.Contains("version") &&
+            profile.Assignments.Single().Key == 233 && profile.MacroKeys.Single() == 240 &&
+            profile.Responses.Count == packets.Length, "receiver profile, macros and battery without adapter firmware");
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.8bd.json");
+        try
+        {
+            var backup = Backup.Capture(radio, profile, DateTimeOffset.UtcNow, false);
+            await BackupFile.SaveAsync(file, backup);
+            var copy = await BackupFile.OpenAsync(file);
+            Check(copy.Device.Product == 0x520a && copy.State.Responses.SequenceEqual(profile.Responses) &&
+                new BackupComparison(backup, copy).Status == Compatibility.MissingFirmware,
+                "replay 2.4 GHz reports but never infer keyboard firmware from the adapter");
+        }
+        finally { File.Delete(file); }
+        await Reject<InvalidDataException>("USB still rejects radio packets", Profile, ack, Locks);
+        using var offline = new Reports(Packet(0xe4, 2));
+        await ExpectAsync<ReceiverOfflineException>("unpaired radio does not produce a profile",
+            () => Retro108.ReadAsync(offline, default, receiver: true));
+        Check(offline.Sent.SequenceEqual(["520600"]), "only identification when keyboard is on Bluetooth");
+        foreach (var reports in new byte[][][] { [Packet(6)], [battery, Packet(0xe4, 9)], [battery, ack, ack] })
+        {
+            using var invalid = new Reports(reports);
+            await ExpectAsync<InvalidDataException>("reject unknown receiver or unexpected status",
+                () => Retro108.ReadAsync(invalid, default, receiver: true));
+        }
     }
 
     private sealed class Reports(params byte[][] packets) : MemoryStream

@@ -16,9 +16,11 @@ public sealed record HidDevice(
 
     public string UsbRevision => $"{Revision >> 8:X}.{Revision & 255:X2}";
     public bool IsUsb => Path.Contains("&mi_", StringComparison.OrdinalIgnoreCase);
-    public bool CanRead => Vendor == 0x2DC8 && Product == 0x5209 &&
-        Path.StartsWith(@"\\?\hid#vid_2dc8&pid_5209&mi_02#", StringComparison.OrdinalIgnoreCase) &&
-        UsagePage == 0x8C && Usage == 1 && InputLength == 33 && OutputLength == 33;
+    public bool IsReceiver => Vendor == 0x2DC8 && Product == 0x520A &&
+        Path.StartsWith(@"\\?\hid#vid_2dc8&pid_520a&mi_01#", StringComparison.OrdinalIgnoreCase);
+    public bool CanRead => Vendor == 0x2DC8 && UsagePage == 0x8C && Usage == 1 &&
+        InputLength == 33 && OutputLength == 33 && (IsReceiver || Product == 0x5209 &&
+        Path.StartsWith(@"\\?\hid#vid_2dc8&pid_5209&mi_02#", StringComparison.OrdinalIgnoreCase));
 
     // One vendor collection per connected BLE keyboard. The standard input collections
     // share its address but have other collection numbers and interface GUIDs.
@@ -36,5 +38,6 @@ public sealed record HidDevice(
 
     public bool MatchesKeyboard(string path) => BluetoothAddress is ulong address
         ? AddressOf(path) == address
-        : CanRead && path.StartsWith(@"\\?\HID#VID_2DC8&PID_5209&", StringComparison.OrdinalIgnoreCase);
+        : CanRead && path.StartsWith(IsReceiver ? @"\\?\HID#VID_2DC8&PID_520A&MI_02&" :
+            @"\\?\HID#VID_2DC8&PID_5209&", StringComparison.OrdinalIgnoreCase);
 }

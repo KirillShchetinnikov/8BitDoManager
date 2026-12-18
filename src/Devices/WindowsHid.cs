@@ -38,7 +38,9 @@ public static class WindowsHid
     }
 
     internal static HidDevice[] OrderDevices(IEnumerable<HidDevice> devices) =>
-        devices.OrderByDescending(d => d.CanRead).ThenByDescending(d => d.IsBluetooth)
+        // A plugged-in receiver stays present even when the keyboard switches to Bluetooth.
+        devices.OrderByDescending(d => d.CanRead && !d.IsReceiver).ThenByDescending(d => d.IsBluetooth)
+            .ThenByDescending(d => d.CanRead)
             .ThenBy(d => d.Path, StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static HidDevice? Describe(string path, SafeFileHandle handle)
@@ -65,7 +67,7 @@ public static class WindowsHid
         if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
         if (Describe(device.Path, handle) != device) throw new IOException("HID identity changed.");
         using var stream = new FileStream(handle, FileAccess.ReadWrite, 1, isAsync: true);
-        return await Retro108.ReadAsync(stream, token).ConfigureAwait(false);
+        return await Retro108.ReadAsync(stream, token, device.IsReceiver).ConfigureAwait(false);
     }
 
     [StructLayout(LayoutKind.Sequential)]
