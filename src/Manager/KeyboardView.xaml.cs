@@ -14,6 +14,7 @@ public partial class KeyboardView : UserControl
     private readonly KeyboardDraft draft = new();
     private Presentation ui = new(false);
     private KeyboardState? state;
+    private bool bluetooth;
     private int selected = 233;
     internal IReadOnlyDictionary<int, KeyButton> Keys => keys;
     internal IReadOnlyDictionary<byte, DraftAction> Changes => draft.Changes;
@@ -52,15 +53,16 @@ public partial class KeyboardView : UserControl
     private string T(string ru, string en) => ui.T(ru, en);
 
     internal bool SetContext(Presentation presentation, HidDevice? device, KeyboardState? current,
-        bool busy, bool collapsed, string status)
+        bool busy, bool collapsed, string status, BluetoothInfo? info)
     {
         ui = presentation;
         state = busy ? null : current;
+        bluetooth = !busy && info != null;
         bool discarded = !busy && draft.Update(device, current);
         if (state == null) { Options.IsOpen = false; ReleaseKeys(); }
-        Connection.Text = state == null ? status : "USB";
+        Connection.Text = bluetooth ? "Bluetooth" : state == null ? status : "USB";
         Connection.ToolTip = status;
-        Connection.Foreground = Signal.Fill = (Brush)FindResource(state == null ? "Muted" : "Online");
+        Connection.Foreground = Signal.Fill = (Brush)FindResource(state != null || bluetooth ? "Online" : "Muted");
         SelectedLabel.Text = T("Выбрана", "Selected");
         PressedLabel.Text = T("Нажата", "Pressed");
         EditedLabel.Text = T("Изменена", "Changed");
@@ -90,6 +92,7 @@ public partial class KeyboardView : UserControl
             var edit = Changes.GetValueOrDefault(code);
             var value = mapped.GetValueOrDefault(code);
             string original = !cap.Editable ? T("Служебная клавиша", "Fixed key") :
+                bluetooth ? T("Нужен кабель USB", "USB cable required") :
                 state == null ? T("Нет данных", "No data") : value ?? cap.Name;
             string description = $"{cap.Name} · {original}" + (edit == null ? "" : $" → {edit.Shortcut}");
             string? caption = edit?.Shortcut ?? value;

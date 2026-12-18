@@ -1,3 +1,4 @@
+using BitDo.Devices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -9,13 +10,16 @@ internal sealed class KeyLighting(KeyboardView view)
 {
     private nint target;
     private nint source;
+    private HidDevice? keyboard;
 
-    internal bool Enable(nint hwnd)
+    internal bool Enable(nint hwnd, HidDevice device)
     {
-        if (hwnd == target) return true;
+        if (hwnd == target && keyboard == device) return true;
+        if (target != 0) Disable();
         var registration = new Device { Page = 1, Usage = 6, Window = hwnd };
         if (!RegisterRawInputDevices(ref registration, 1, (uint)Marshal.SizeOf<Device>())) return false;
         target = hwnd;
+        keyboard = device;
         return true;
     }
 
@@ -27,12 +31,13 @@ internal sealed class KeyLighting(KeyboardView view)
             RegisterRawInputDevices(ref remove, 1, (uint)Marshal.SizeOf<Device>());
         }
         target = source = 0;
+        keyboard = null;
         view.ReleaseKeys();
     }
 
     internal void Receive(nint input)
     {
-        if (target == 0) return;
+        if (target == 0 || keyboard == null) return;
         uint size = (uint)Marshal.SizeOf<KeyboardPacket>();
         const uint ridInput = 0x10000003;
         uint read = GetRawInputData(input, ridInput, out var packet, ref size, (uint)Marshal.SizeOf<Header>());
@@ -44,14 +49,11 @@ internal sealed class KeyLighting(KeyboardView view)
             var path = new StringBuilder(512);
             uint length = (uint)path.Capacity;
             if (GetRawInputDeviceInfoW(packet.Info.Device, name, path, ref length) == uint.MaxValue ||
-                !IsRetro(path.ToString())) return;
+                !keyboard.MatchesKeyboard(path.ToString())) return;
             source = packet.Info.Device;
         }
         Show(packet.Scan, packet.Flags, packet.VirtualKey);
     }
-
-    internal static bool IsRetro(string path) =>
-        path.StartsWith(@"\\?\HID#VID_2DC8&PID_5209&", StringComparison.OrdinalIgnoreCase);
 
     internal void Show(ushort scan, ushort flags, ushort virtualKey)
     {

@@ -55,9 +55,9 @@ internal static partial class Program
         Verify(view.Visibility == Visibility.Visible && view.Keys.Count == 116 && view.Selected == 233 &&
             view.Actual.Text == "Не назначено" && view.Choose.IsEnabled, "keyboard page with read-only live assignments");
         var lighting = new KeyLighting(view);
-        Verify(KeyLighting.IsRetro(device.Path) && !KeyLighting.IsRetro(device.Path.Replace("5209", "520a")),
-            "lighting accepts only the wired Retro 108");
-        Verify(lighting.Enable(source.Handle), "foreground Raw Input registration");
+        Verify(device.MatchesKeyboard(device.Path) && !device.MatchesKeyboard(device.Path.Replace("5209", "520a")),
+            "wired lighting excludes other products");
+        Verify(lighting.Enable(source.Handle, device), "foreground Raw Input registration");
         lighting.Show(0x11, 0, 0x57);
         lighting.Show(0x11, 0, 0x57);
         lighting.Show(0x1C, 2, 0x0D);

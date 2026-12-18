@@ -11,6 +11,7 @@
 | Область | Файлы и текущее поведение |
 | --- | --- |
 | USB | `src/Devices/HidDevice.cs`, `WindowsHid.cs`, `Retro108.cs`. Доступно чтение Retro 108 по USB. Исходящие запросы чтения HID уже существуют. Список разрешённых запросов ограничен. |
+| Bluetooth LE | `src/Devices/BluetoothReader.cs`. Только сведения об устройстве и заряд через GATT. Для подсветки сверяется адрес устройства. Профиль по Bluetooth прочитать не удалось. |
 | Данные | `src/Devices/Keys108.cs`, `src/Manager/KeyboardDraft.cs`. Super A имеет ID `0xE9`, обычная A — `0x04`. Черновик живёт в памяти, не выполняет действий и не попадает в копии. |
 | Копии | `src/Devices/BackupFile.cs`, `BackupHistory.cs`, `BackupComparison.cs`. Есть проверка файла, история, сравнение и выборочный предпросмотр. Реального восстановления ещё нет. |
 | Интерфейс | `src/Manager/MainWindow.xaml.cs` управляет чтением и обновлением. `KeyboardView.xaml.cs` и `Navigation.cs` показывают назначения и черновик. `WindowFrame.cs` управляет шапкой. `RetroLayout.cs` и `RetroArt.cs` общие для редактора и миниатюры. |

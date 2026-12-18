@@ -24,6 +24,7 @@ internal static partial class Program
                     LayoutChecks();
                     await KeyboardAsync(args is ["--keyboard-preview", var output] ? output : null);
                     await OfflineAsync();
+                    await BluetoothAsync();
                     await BackupsAsync(args is ["--backup-preview", var location] ? location : null);
                 }
                 app.Shutdown(0);
@@ -106,16 +107,70 @@ internal static partial class Program
         english.Close();
     }
 
-    // Explicit, local visual check. Reads the actual device once and renders both palettes offscreen.
+    private static async Task BluetoothAsync()
+    {
+        var usb = new HidDevice(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
+        var ble = new HidDevice(
+            @"\\?\HID#{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&022dc8_PID&5209_REV&0114_1020304050AB&Col08#test",
+            0x2dc8, 0x5209, 0x114, 0xff01, 1, 0, 0);
+        HidDevice[] devices = [usb];
+        int usbReads = 0, bleReads = 0;
+        var window = new MainWindow(new(), () => devices, (_, _) =>
+        {
+            usbReads++;
+            return Task.FromResult(Sample(true));
+        }, save: _ => { }, readBluetooth: (device, _) =>
+        {
+            if (device != ble) throw new Exception("wrong Bluetooth target");
+            bleReads++;
+            if (bleReads == 2) throw new IOException("disconnected");
+            return Task.FromResult(bleReads == 1 ? new BluetoothInfo("1.1.5r", 100) : new BluetoothInfo(null, 0));
+        });
+        var hwnd = new WindowInteropHelper(window).EnsureHandle();
+        await window.LoadAsync(true);
+        Verify(window.Backups.CreateButton.IsEnabled && window.Mappings.Items.Count > 0, "USB profile before Bluetooth");
+        devices = [ble];
+        await DeviceChangedAsync(hwnd, () => window.Status.Text == "Подключена по Bluetooth");
+        Verify(usbReads == 1 && bleReads == 1 && window.Firmware.Text.EndsWith("1.1.5r") &&
+            window.Battery.Text.EndsWith("100%") && !window.Battery.Text.Contains('≈') &&
+            window.LayoutView.Connection.Text.Contains("Bluetooth"), "Bluetooth firmware and measured battery");
+        Verify(window.Mappings.Items.Count == 0 && window.Profile.Text == "—" && window.Macros.Text == "—" &&
+            window.Locks.Text == "—" && !window.Backups.CreateButton.IsEnabled && !window.LayoutView.Choose.IsEnabled &&
+            window.LayoutView.Actual.Text.Contains("USB") && window.Empty.Text.Contains("USB"),
+            "Bluetooth cannot keep USB data or create an empty profile");
+        await window.LoadAsync(false);
+        Verify(bleReads == 1, "unchanged Bluetooth device does not poll GATT");
+        await window.LoadAsync(true);
+        Verify(!window.Firmware.Text.Contains("1.1.5r") && !window.Battery.Text.Contains('%') &&
+            window.Alert.Visibility == Visibility.Visible, "failed Bluetooth refresh clears old telemetry");
+        await window.LoadAsync(true);
+        window.LanguageButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Verify(window.Status.Text == "Connected via Bluetooth" && window.Battery.Text.EndsWith("0%") &&
+            window.Firmware.Text.EndsWith("—") && window.Empty.Text.Contains("USB"), "partial Bluetooth data in English");
+        devices = [];
+        await window.LoadAsync(false);
+        Verify(!window.LayoutView.Connection.Text.Contains("Bluetooth") && !window.Battery.Text.Contains('%'),
+            "Bluetooth disconnect clears the connection");
+        devices = [usb];
+        await window.LoadAsync(false);
+        Verify(window.LayoutView.Connection.Text == "USB" && window.LayoutView.Choose.IsEnabled &&
+            window.Backups.CreateButton.IsEnabled && usbReads == 2, "return to wired profile");
+        window.Close();
+    }
+
+    // Explicit, local visual check. Read the actual device without creating any backups.
     private static async Task PreviewAsync(string folder)
     {
         var devices = WindowsHid.Discover();
-        var state = await WindowsHid.ReadAsync(devices.First(d => d.CanRead), default);
+        var selected = devices.First(d => d.CanRead || d.IsBluetooth);
         foreach (bool dark in new[] { false, true })
         {
-            var window = new MainWindow(new(Dark: dark), () => devices, (_, _) => Task.FromResult(state));
+            var window = new MainWindow(new(Dark: dark), () => devices, WindowsHid.ReadAsync);
             await window.LoadAsync(true);
-            await RenderWindowAsync(window, folder, dark ? "usb-dark" : "usb-light", 1340, 778);
+            string mode = selected.IsBluetooth ? "Bluetooth" : "USB";
+            Verify(window.LayoutView.Connection.Text.Contains(mode) && window.Alert.Visibility != Visibility.Visible,
+                $"live {mode} connection");
+            await RenderWindowAsync(window, folder, mode.ToLowerInvariant() + (dark ? "-dark" : "-light"), 1340, 778);
             window.DeviceButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             var view = (FrameworkElement)window.Content;
             foreach (var size in new[] { new Size(1000, 770), new Size(800, 570) })

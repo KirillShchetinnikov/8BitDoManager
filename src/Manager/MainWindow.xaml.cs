@@ -15,12 +15,14 @@ public partial class MainWindow : Window
     private readonly KeyLighting lighting;
     private readonly Func<IReadOnlyList<HidDevice>> discover;
     private readonly Func<HidDevice, CancellationToken, Task<KeyboardState>> read;
+    private readonly Func<HidDevice, CancellationToken, Task<BluetoothInfo>> readBluetooth;
     private Presentation ui;
     private readonly CancellationTokenSource lifetime = new();
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private IReadOnlyList<HidDevice> devices = [];
     private HidDevice? device;
     private KeyboardState? state;
+    private BluetoothInfo? bluetooth;
     private Exception? problem;
     private bool busy;
     private bool pending;
@@ -34,10 +36,11 @@ public partial class MainWindow : Window
 
     internal MainWindow(Preferences preferences, Func<IReadOnlyList<HidDevice>> discover,
         Func<HidDevice, CancellationToken, Task<KeyboardState>> read, BackupHistory? history = null,
-        Action<Preferences>? save = null)
+        Action<Preferences>? save = null, Func<HidDevice, CancellationToken, Task<BluetoothInfo>>? readBluetooth = null)
     {
         this.discover = discover;
         this.read = read;
+        this.readBluetooth = readBluetooth ?? BluetoothReader.ReadAsync;
         this.history = history;
         this.save = save ?? (value => value.Save());
         settings = preferences;
@@ -71,10 +74,10 @@ public partial class MainWindow : Window
 
     private void UpdateLighting()
     {
-        bool active = IsActive && LayoutView.Visibility == Visibility.Visible && state != null &&
-            !busy && devices.Count(d => d.CanRead) == 1;
+        bool active = IsActive && LayoutView.Visibility == Visibility.Visible && !busy &&
+            (bluetooth != null || (state != null && devices.Count(d => d.CanRead) == 1));
         if (!active) lighting.Disable();
-        bool available = active && lighting.Enable(new WindowInteropHelper(this).Handle);
+        bool available = active && device != null && lighting.Enable(new WindowInteropHelper(this).Handle, device);
         LayoutView.PressedLabel.Opacity = available ? 1 : .65;
         LayoutView.PressedLabel.ToolTip = available
             ? T("Нажатия Retro 108 в активном окне", "Retro 108 keys in the active window")
@@ -110,6 +113,7 @@ public partial class MainWindow : Window
                 backupError = null;
                 current = null;
                 state = null;
+                bluetooth = null;
                 Render();
             }
             var found = await Task.Run(discover, token);
@@ -118,11 +122,17 @@ public partial class MainWindow : Window
             devices = found;
             device = found.FirstOrDefault();
             state = null;
+            bluetooth = null;
             current = null;
             problem = null;
             backupError = null;
             Render();
-            if (device?.CanRead == true)
+            if (device?.IsBluetooth == true)
+            {
+                bluetooth = await Task.Run(() => readBluetooth(device, token), token);
+                token.ThrowIfCancellationRequested();
+            }
+            else if (device?.CanRead == true)
             {
                 state = await Task.Run(() => read(device, token), token);
                 token.ThrowIfCancellationRequested();
@@ -143,6 +153,7 @@ public partial class MainWindow : Window
             or System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException)
         {
             state = null;
+            bluetooth = null;
             current = null;
             problem = ex;
         }
@@ -227,24 +238,29 @@ public partial class MainWindow : Window
         CodeLabel.Text = T("Код HID", "HID code");
 
         bool ready = state != null;
-        Status.Foreground = (Brush)Resources[ready ? "Online" : "Muted"];
+        bool connected = ready || bluetooth != null;
+        Status.Foreground = (Brush)Resources[connected ? "Online" : "Muted"];
         Dot.Fill = Status.Foreground;
         Model.Text = device?.Model ?? "8BitDo";
         Status.Text = busy ? T("Чтение устройства…", "Reading device…") :
             problem != null ? T("Ошибка чтения", "Read failed") :
             device == null ? T("Устройство не найдено", "No device found") :
+            bluetooth != null ? T("Подключена по Bluetooth", "Connected via Bluetooth") :
             ready ? T("Подключена по USB", "Connected via USB") :
             T("Обнаружено устройство", "Device detected");
-        Keyboard.Opacity = ready ? 1 : .45;
+        Keyboard.Opacity = connected ? 1 : .45;
         Keyboard.Visibility = device is { Product: not 0x5209 } ? Visibility.Hidden : Visibility.Visible;
 
-        Detail.Text = device == null ? T("Подключите Retro 108 по USB", "Connect a Retro 108 via USB") :
+        Detail.Text = device == null ? T("Подключите Retro 108 по USB или Bluetooth", "Connect a Retro 108 via USB or Bluetooth") :
             $"{device.Vendor:X4} : {device.Product:X4}   /   " +
-            (device.CanRead ? "HID 02   ·   008C / 0001" : $"HID {device.UsagePage:X4} / {device.Usage:X4}");
-        Revision.Text = T("USB-ревизия   ", "USB revision   ") + (device?.IsUsb == true ? device.UsbRevision : "—");
-        Firmware.Text = T("Прошивка   ", "Firmware   ") + (state?.Firmware ?? "—");
-        Battery.Text = T("Заряд   ", "Battery   ") + (state?.BatteryEstimate is byte b ? $"≈ {b}%" : "—");
-        Battery.ToolTip = T("Предварительная оценка. Шкала ещё не проверена при разном заряде.",
+            (device.IsBluetooth ? "Bluetooth LE" : device.CanRead ? "HID 02   ·   008C / 0001" : $"HID {device.UsagePage:X4} / {device.Usage:X4}");
+        Revision.Text = device?.IsBluetooth == true ? T("Ревизия   ", "Revision   ") + device.UsbRevision :
+            T("USB-ревизия   ", "USB revision   ") + (device?.IsUsb == true ? device.UsbRevision : "—");
+        Firmware.Text = T("Прошивка   ", "Firmware   ") + (bluetooth?.Firmware ?? state?.Firmware ?? "—");
+        Battery.Text = T("Заряд   ", "Battery   ") + (bluetooth?.BatteryLevel is byte level ? $"{level}%" :
+            state?.BatteryEstimate is byte b ? $"≈ {b}%" : "—");
+        Battery.ToolTip = device?.IsBluetooth == true ? null :
+            T("Предварительная оценка. Шкала ещё не проверена при разном заряде.",
             "Preliminary estimate. The scale has not been verified at different charge levels.");
         Profile.Text = state == null ? "—" : string.IsNullOrWhiteSpace(state.Profile) ? T("Нет имени", "No name") : state.Profile;
         Profile.ToolTip = Profile.Text;
@@ -259,11 +275,12 @@ public partial class MainWindow : Window
                                       "Incomplete or unexpected response. Try again."),
             not null => T("Не удалось прочитать устройство. Проверьте подключение и повторите чтение.",
                           "Could not read the device. Check the connection and try again."),
-            _ when device is { CanRead: false } => T("Чтение доступно только для Retro 108 по USB.",
-                                                    "Only Retro 108 over USB supports reading."),
-            _ when devices.Count(d => d.CanRead) > 1 => T("Показана первая из подключённых Retro 108.",
+            _ when device is { CanRead: false, IsBluetooth: false } => T("Для чтения настроек подключите Retro 108 кабелем USB.",
+                                                    "Connect a Retro 108 by USB cable to read settings."),
+            _ when devices.Count(d => d.CanRead || d.IsBluetooth) > 1 => T("Показана первая из подключённых Retro 108.",
                                                           "Showing the first connected Retro 108."),
-            _ when state != null && (state.Firmware == null || state.BatteryEstimate == null) =>
+            _ when state != null && (state.Firmware == null || state.BatteryEstimate == null) ||
+                bluetooth != null && (bluetooth.Firmware == null || bluetooth.BatteryLevel == null) =>
                 T("Часть сведений об устройстве недоступна.", "Some device information is unavailable."),
             _ => null
         };
@@ -271,7 +288,7 @@ public partial class MainWindow : Window
         if (backupError != null)
             warning += T(" Копия не сохранена. Проверьте папку Backups и права на запись.",
                          " Backup failed. Check the Backups folder and write permissions.");
-        if (LayoutView.SetContext(ui, device, state, busy, settings.ExternalCollapsed, Status.Text))
+        if (LayoutView.SetContext(ui, device, state, busy, settings.ExternalCollapsed, Status.Text, bluetooth))
             warning += T(" Черновик сброшен. Данные клавиатуры изменились или недоступны.",
                          " Draft cleared. Keyboard settings changed or are unavailable.");
         RenderNavigation();
@@ -279,7 +296,10 @@ public partial class MainWindow : Window
         Alert.Text = warning;
         Alert.ToolTip = problem?.Message ?? backupError?.Message;
         Alert.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;
-        Empty.Text = busy ? T("Читаем настройки…", "Reading settings…") : T("Нет данных", "No data");
+        Empty.Text = busy ? T("Чтение устройства…", "Reading device…") :
+            bluetooth != null ? T("Для чтения профиля, назначений и макросов подключите кабель USB.",
+                                  "Connect a USB cable to read the profile, assignments and macros.") :
+            T("Нет данных", "No data");
         Empty.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
         All.IsEnabled = Additional.IsEnabled = ready;
         RenderRows();
