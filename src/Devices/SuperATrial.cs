@@ -1,15 +1,15 @@
 namespace BitDo.Devices;
 
-// Implemented only in the offline checks. No transport, stream or HID packet is accepted here.
-internal interface ISuperASimulation
+// Implementations live in the checks projects. No arbitrary report or key is accepted here.
+internal interface ISuperASession
 {
     Task<(IReadOnlyList<HidDevice> Devices, KeyboardState State)> ReadAsync(CancellationToken token);
-    void SimulateSuperA(Assignment? assignment);
+    Task SetSuperAAsync(Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token);
 }
 
-internal enum TrialResult { ViewOnly, NoChange, NotApplied, Restored }
+internal enum TrialResult { ViewOnly, NoChange, NotApplied, Applied, Restored }
 
-internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuperASimulation simulation)
+internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuperASession session)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private (string Path, Backup Copy)? original;
@@ -18,17 +18,35 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
 
     // One instance represents one attempt. On interruption, resume by reading the current
     // profile first. A new instance never assumes ownership of a change it did not make.
-    internal async Task<TrialResult> RunAsync(CancellationToken token = default)
+    internal Task<TrialResult> RunAsync(CancellationToken token = default) => StepAsync(false, token);
+
+    // Let the operator check the physical button only after a full readback.
+    internal Task<TrialResult> ApplyAsync(CancellationToken token = default) => StepAsync(true, token);
+
+    internal static Task<TrialResult> RestoreAsync(SuperAPlan plan, BackupHistory history, ISuperASession session,
+        (string Path, Backup Copy) source, CancellationToken token)
+    {
+        if (source.Copy.Device != BackupDevice.From(plan.Device) || source.Copy.State.Firmware != plan.Original.Firmware ||
+            BackupComparison.Differences(source.Copy.State, plan.Original).Any())
+            throw new InvalidDataException("Recovery source does not match the trial.");
+        // A recovery can only return to the original state. Never apply the trial key on restart.
+        return new SuperATrial(plan, history, session) { original = source, restoring = true }.RunAsync(token);
+    }
+
+    private async Task<TrialResult> StepAsync(bool pause, CancellationToken token)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return result ??= await RunOrResumeAsync(token).ConfigureAwait(false);
+            if (result.HasValue) return result.Value;
+            var step = await RunOrResumeAsync(pause, token).ConfigureAwait(false);
+            if (step != TrialResult.Applied) result = step;
+            return step;
         }
         finally { gate.Release(); }
     }
 
-    private async Task<TrialResult> RunOrResumeAsync(CancellationToken token)
+    private async Task<TrialResult> RunOrResumeAsync(bool pause, CancellationToken token)
     {
         if (!plan.HasChange) return TrialResult.NoChange;
         if (!plan.Device.CanRead || plan.Device.IsReceiver || plan.Original.Firmware != "1.1.5r" ||
@@ -45,18 +63,21 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
             if (saved == null) return TrialResult.ViewOnly;
             token.ThrowIfCancellationRequested();
             original = saved;
-            simulation.SimulateSuperA(plan.After);
+            await session.SetSuperAAsync(plan.After, saved.Value, token).ConfigureAwait(false);
             current = await ReadAsync(baseline, token).ConfigureAwait(false);
         }
 
         if (IsOriginal(current)) return restoring ? TrialResult.Restored : TrialResult.NotApplied;
-        if (current == null || !IsExpected(current) || await PrepareAsync(current, token).ConfigureAwait(false) == null)
+        if (current == null || !IsExpected(current))
             throw new InvalidDataException("Unexpected profile after the Super A change.");
+        if (pause) return TrialResult.Applied;
+        if (await PrepareAsync(current, token).ConfigureAwait(false) == null)
+            throw new InvalidDataException("Profile changed before Super A recovery.");
         var source = await BackupFile.OpenVerifiedAsync(original.Value.Path, original.Value.Copy, token).ConfigureAwait(false);
         var previous = source.State.Assignments.SingleOrDefault(a => a.Key == Keys108.SuperA);
         token.ThrowIfCancellationRequested();
         restoring = true;
-        simulation.SimulateSuperA(previous); // null removes the assignment, including its index entry.
+        await session.SetSuperAAsync(previous, original.Value, token).ConfigureAwait(false);
         if (!IsOriginal(await ReadAsync(baseline, token).ConfigureAwait(false)))
             throw new InvalidDataException("Original profile not confirmed.");
         return TrialResult.Restored;
@@ -74,7 +95,7 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
 
     private async Task<Backup?> ReadAsync(Backup baseline, CancellationToken token)
     {
-        var (devices, state) = await simulation.ReadAsync(token).ConfigureAwait(false);
+        var (devices, state) = await session.ReadAsync(token).ConfigureAwait(false);
         if (!devices.Contains(plan.Device) || devices.Count(d => d.CanRead && !d.IsReceiver) != 1) return null;
         var capture = Backup.Capture(plan.Device, state, DateTimeOffset.UtcNow, automatic: true);
         await BackupFile.ValidateAsync(capture, token).ConfigureAwait(false);

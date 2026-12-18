@@ -10,17 +10,19 @@ using System.Windows.Media;
 
 internal static partial class Program
 {
-    private sealed class DraftSimulation(HidDevice device) : ISuperASimulation
+    private sealed class DraftSimulation(HidDevice device) : ISuperASession
     {
         internal KeyboardState State = Sample(true);
 
         public Task<(IReadOnlyList<HidDevice>, KeyboardState)> ReadAsync(CancellationToken token) =>
             Task.FromResult<(IReadOnlyList<HidDevice>, KeyboardState)>(([device], State));
 
-        public void SimulateSuperA(Assignment? assignment)
+        public Task SetSuperAAsync(Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
         {
+            token.ThrowIfCancellationRequested();
             if (assignment is not { Key: Keys108.SuperA, Type: 7 }) throw new Exception("Unexpected draft action");
             State = Sample(true, checked((ushort)assignment.Value));
+            return Task.CompletedTask;
         }
     }
 

@@ -36,7 +36,7 @@ public static class BackupFile
         MaxDepth = 10
     };
 
-    private static string Digest(Backup backup) =>
+    internal static string Digest(Backup backup) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(backup)));
 
     internal static async Task<Backup> OpenVerifiedAsync(string path, Backup expected, CancellationToken token = default)
@@ -74,8 +74,14 @@ public static class BackupFile
         var document = new Document(Version, backup, Digest(backup));
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document, Options);
         if (bytes.Length > MaxBytes) throw new InvalidDataException("Size");
+        await WriteAtomicAsync(path, bytes, token, overwrite).ConfigureAwait(false);
+    }
 
-        // Only the rolling profile cache can replace a file, and only after a complete write.
+    // Both the checkpoint and its recovery receipt must be complete before they become visible.
+    // Only the rolling profile cache can replace a file.
+    internal static async Task WriteAtomicAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token,
+        bool overwrite = false)
+    {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

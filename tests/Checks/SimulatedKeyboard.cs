@@ -5,7 +5,7 @@ internal static partial class Offline
 {
     // Independent of the plan: generate fresh input reports from the simulated keys and
     // pass every request through Reports' strict read-only allowlist.
-    private sealed class SimulatedKeyboard : ISuperASimulation
+    private sealed class SimulatedKeyboard : ISuperASession
     {
         internal HidDevice[] Devices = [Usb];
         internal string Name = "Work";
@@ -13,6 +13,7 @@ internal static partial class Offline
         internal byte Battery = 90;
         internal byte Macro;
         internal bool OtherFirmware;
+        internal bool NoOtherKeys;
         internal bool Incomplete;
         internal Assignment? SuperA;
         internal Assignment OrdinaryA = new(4, 12, 0xCD);
@@ -30,19 +31,28 @@ internal static partial class Offline
             return (Devices, await ProfileAsync(token));
         }
 
-        public void SimulateSuperA(Assignment? assignment)
+        public Task SetSuperAAsync(Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
         {
+            token.ThrowIfCancellationRequested();
             if (assignment != null && assignment.Key != Keys108.SuperA) throw new Exception("Wrong key");
             Attempts.Add(assignment);
             if (!IgnoreNext) SuperA = assignment;
             IgnoreNext = false;
             OnChanged?.Invoke(Attempts.Count);
+            return Task.CompletedTask;
         }
 
         internal async Task<KeyboardState> ProfileAsync(CancellationToken token = default)
         {
+            using var reports = ProfileReports();
+            var state = await Retro108.ReadAsync(reports, token);
+            return Incomplete ? state with { Responses = state.Responses.Skip(1).ToArray() } : state;
+        }
+
+        internal Reports ProfileReports()
+        {
             var name = Encoding.BigEndianUnicode.GetBytes(Name);
-            List<Assignment> keys = [OrdinaryA, new(232, 1, 2), new(240, 7, 0x2900)];
+            List<Assignment> keys = NoOtherKeys ? [] : [OrdinaryA, new(232, 1, 2), new(240, 7, 0x2900)];
             if (SuperA != null) keys.Add(SuperA);
             var index = keys.SelectMany(a => new[] { a.Key, a.Type }).ToArray();
             var version = Version.ToArray();
@@ -52,15 +62,13 @@ internal static partial class Offline
                 version[26]++; // 1.1.6r
                 tail[12]++;    // matching checksum
             }
-            using var reports = new Reports([
+            return new Reports([
                 Packet([0x80, (byte)name.Length, 0, .. name]), Packet(0x88, Flags), Packet(0x82, Macro),
                 Packet([0x81, .. index]),
                 .. keys.Select(a => Packet([0x83, a.Key, a.Type, .. BitConverter.GetBytes(a.Value)])),
                 .. Keys108.Buttons.Except(keys.Select(a => a.Key)).Select(key => Packet(0x83, key)),
                 version, tail, Packet(6, 26, 0, 0xC8, 0x2D, 9, 0x52, 20, 1, 0, Battery, 2)
             ]);
-            var state = await Retro108.ReadAsync(reports, token);
-            return Incomplete ? state with { Responses = state.Responses.Skip(1).ToArray() } : state;
         }
     }
 }
