@@ -17,7 +17,8 @@ internal static partial class Program
         {
             try
             {
-                if (args is ["--preview", var folder]) await PreviewAsync(folder);
+                if (args is ["--chrome"]) await ChromeAsync();
+                else if (args is ["--preview", var folder]) await PreviewAsync(folder);
                 else
                 {
                     LayoutChecks();

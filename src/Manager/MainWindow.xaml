@@ -6,6 +6,10 @@
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Page}"
         Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="15"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
     <Window.Resources>
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -108,6 +112,44 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Background" Value="#49464F"/>
+            <Setter Property="BorderBrush" Value="#19181D"/>
+            <Setter Property="Foreground" Value="#FFF4E4"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Key" CornerRadius="7" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,3">
+                            <Border x:Name="Face" BorderThickness="1" BorderBrush="#20FFFFFF" CornerRadius="7">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            </Border>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#30FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="#FFBF69"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Key" Property="Margin" Value="0,2,0,0"/>
+                                <Setter TargetName="Key" Property="BorderThickness" Value="0,0,0,1"/>
+                                <Setter TargetName="Face" Property="Background" Value="#30000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="SideButton" TargetType="Button" BasedOn="{StaticResource Control}">
             <Setter Property="Background" Value="#211F25"/>
             <Setter Property="Foreground" Value="#FFF4E4"/>
@@ -148,35 +190,48 @@
         </DrawingBrush>
     </Window.Resources>
     <DockPanel x:Name="Root" Background="{DynamicResource Page}" SizeChanged="Resize">
-        <Border x:Name="Sidebar" DockPanel.Dock="Left" Background="#2C2A30" Width="248" Padding="16,23,16,16">
+        <Border x:Name="TitleBar" DockPanel.Dock="Top" Height="50" Background="#2C2A30"
+                BorderThickness="0,0,0,1" BorderBrush="#454148" Padding="18,0,12,0">
+            <DockPanel>
+                <Border Background="#E55543" CornerRadius="6" Width="30" Height="30">
+                    <Viewbox Margin="6,5">
+                        <Path Fill="#FFF1CF" Data="M0,0h4v4h-4z M5,0h4v4h-4z M10,0h4v4h-4z M15,0h4v4h-4z
+                            M0,5h4v4h-4z M15,5h4v4h-4z M0,10h4v4h-4z M5,10h4v4h-4z M10,10h4v4h-4z M15,10h4v4h-4z
+                            M0,15h4v4h-4z M15,15h4v4h-4z M0,20h4v4h-4z M5,20h4v4h-4z M10,20h4v4h-4z M15,20h4v4h-4z"/>
+                    </Viewbox>
+                </Border>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontSize="17" FontWeight="SemiBold" Foreground="#FFF4E4" Margin="10,0,18,0"/>
+                <StackPanel Orientation="Horizontal" Height="15" VerticalAlignment="Center">
+                    <StackPanel.RenderTransform><SkewTransform AngleX="-18"/></StackPanel.RenderTransform>
+                    <Border Background="#D95443" Width="10"/>
+                    <Border Background="#E98A4B" Width="10" Margin="3,0"/>
+                    <Border Background="#EABB60" Width="10"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <TextBlock Text="&#xEA18;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#CEC9C4" Margin="0,0,7,0"/>
+                    <TextBlock x:Name="ReadOnlyLabel" Foreground="#CEC9C4" FontSize="13"/>
+                    <Border Width="1" Height="20" Background="#55515B" Margin="18,0,8,0"/>
+                    <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize"/>
+                    <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Click="ToggleMaximize"/>
+                    <Button x:Name="CloseButton" Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="CloseWindow"
+                            Background="#CB4436" BorderBrush="#852A23"/>
+                </StackPanel>
+                <Grid/>
+            </DockPanel>
+        </Border>
+        <Border x:Name="Sidebar" DockPanel.Dock="Left" Background="#2C2A30" Width="248" Padding="16">
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel x:Name="Brand" Grid.ColumnSpan="3" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Margin="3,0">
-                        <Border Background="#E55543" CornerRadius="7" Width="37" Height="37">
-                    <Path Fill="#FFF1CF" VerticalAlignment="Center" HorizontalAlignment="Center"
-                        Data="M0,0h4v4h-4z M5,0h4v4h-4z M10,0h4v4h-4z M15,0h4v4h-4z
-                              M0,5h4v4h-4z M15,5h4v4h-4z M0,10h4v4h-4z M5,10h4v4h-4z
-                              M10,10h4v4h-4z M15,10h4v4h-4z M0,15h4v4h-4z M15,15h4v4h-4z
-                              M0,20h4v4h-4z M5,20h4v4h-4z M10,20h4v4h-4z M15,20h4v4h-4z"/>
-                        </Border>
-                        <TextBlock x:Name="ProductTitle" Text="8BitDo Manager" FontSize="19" FontWeight="SemiBold" Foreground="#FFF4E4" Margin="10,0,0,0"/>
-                    </StackPanel>
-                    <StackPanel x:Name="Stripes" Margin="3,23,-16,19">
-                        <Border Background="#D95443" Height="4"/>
-                        <Border Background="#E98A4B" Height="4" Margin="10,3,0,0"/>
-                        <Border Background="#EABB60" Height="4" Margin="20,3,0,0"/>
-                    </StackPanel>
-                </StackPanel>
-                <StackPanel x:Name="Navigation" Grid.Row="1" Grid.ColumnSpan="3">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel x:Name="Navigation" Grid.ColumnSpan="2">
                     <Button x:Name="DeviceButton" Tag="&#xE7F8;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="KeyboardButton" Tag="&#xE765;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="BackupsButton" Tag="&#xE8B7;" Click="Navigate" Style="{StaticResource Nav}"/>
                 </StackPanel>
-                <Border x:Name="DraftPanel" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,16,0,8" Padding="0,13,0,0"
+                <Border x:Name="DraftPanel" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,8" Padding="0,13,0,0"
                         BorderThickness="0,1,0,0" BorderBrush="#4D484E">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" x:Name="DraftHeading" Orientation="Horizontal" Margin="7,0,7,9">
@@ -192,19 +247,18 @@
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
-                <StackPanel Grid.Row="3" Grid.ColumnSpan="3" x:Name="Footer" VerticalAlignment="Center">
-                    <Button x:Name="RefreshButton" Click="Refresh" Style="{StaticResource SideButton}" Padding="8,0">
+                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" x:Name="Footer" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="RefreshButton" Click="Refresh" Style="{StaticResource SideButton}" Padding="8,0" Width="126">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" Foreground="#FFF4E4"/>
                             <TextBlock x:Name="RefreshLabel" Margin="8,0,0,0" Foreground="#FFF4E4"/>
                         </StackPanel>
                     </Button>
-                    <DockPanel x:Name="Tools" Margin="0,13,0,0">
-                        <Button DockPanel.Dock="Right" x:Name="ThemeButton" Click="ChangeTheme" Style="{StaticResource SideButton}"
+                    <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
+                        <Button x:Name="LanguageButton" Click="ChangeLanguage" Style="{StaticResource SideButton}" Width="38" Padding="0"/>
+                        <Button x:Name="ThemeButton" Click="ChangeTheme" Style="{StaticResource SideButton}"
                                 FontSize="17" FontFamily="Segoe MDL2 Assets" Width="38" Padding="0" Margin="6,0,0,0"/>
-                        <Button DockPanel.Dock="Right" x:Name="LanguageButton" Click="ChangeLanguage" Style="{StaticResource SideButton}" Width="38" Padding="0"/>
-                        <TextBlock x:Name="ReadOnlyLabel" Foreground="#CEC9C4" FontSize="13"/>
-                    </DockPanel>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>

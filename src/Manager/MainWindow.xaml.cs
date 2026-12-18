@@ -56,6 +56,9 @@ public partial class MainWindow : Window
         ApplyTheme();
         Render();
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(OnWindowMessage);
+        StateChanged += (_, _) => { UpdateCaption(); FitFrame(); };
+        LocationChanged += (_, _) => FitFrame();
+        SizeChanged += (_, _) => FitFrame();
         Activated += (_, _) => UpdateLighting();
         Deactivated += (_, _) => lighting.Disable();
         Loaded += async (_, _) => await LoadAsync(true);
@@ -202,6 +205,7 @@ public partial class MainWindow : Window
     private void Render()
     {
         ReadOnlyLabel.Text = T("Только чтение", "Read only");
+        UpdateCaption();
         Backups.SetContext(ui, current, busy);
         LanguageButton.Content = settings.English ? "RU" : "EN";
         LanguageButton.ToolTip = settings.English ? "Русский" : "English";
