@@ -1,7 +1,7 @@
 using BitDo.Devices;
 using System.Text;
 
-internal static class Offline
+internal static partial class Offline
 {
     private static int passed;
     private static void Check(bool success, string name)
@@ -47,6 +47,9 @@ internal static class Offline
         Check(state.Profile == "" && state.Locks == 0 && state.Assignments.Count == 0 &&
             state.MacroKeys.Count == 0 && empty.Sent.Count == 16, "unconfigured profile and all accessory buttons");
         Check(state.Firmware == "1.1.5r" && state.BatteryEstimate == 100, "observed USB telemetry");
+        var emptyState = state;
+        Check(state.Responses.Count == 17 && state.Responses[0] == Convert.ToHexString(Profile) &&
+            state.Responses[^1] == Convert.ToHexString(battery), "all original HID responses in order");
         byte[] corrupt = (byte[])version.Clone();
         corrupt[23] ^= 1;
         using var bad = new Reports([Profile, Locks, Macros, Index, .. buttons, corrupt, tail]);
@@ -63,6 +66,7 @@ internal static class Offline
             "profile, locks, macro list, shortcut and media key");
         Check(mock.Sent.Take(6).SequenceEqual(new[] {"528000", "528800", "528200", "528100", "5283E9", "528304"}),
             "only confirmed read requests");
+        var populated = state;
 
         byte[] list = Packet(0x82), mapped = Packet(0x81);
         for (byte i = 0; i < 7; i++) list[2 + 4*i] = (byte)(4 + i);
@@ -75,6 +79,7 @@ internal static class Offline
         state = await Retro108.ReadAsync(multi, default);
         Check(state.Profile == "A" && state.MacroKeys.Count == 8 && state.Assignments.Count == 16 &&
             multi.Sent.Count == 32 && state.BatteryEstimate == null, "continuation reports and legacy name");
+        await CheckBackupsAsync(usb, emptyState, populated, state);
 
         await Reject<InvalidDataException>("short frame", [0x54, 0x80]);
         await Reject<InvalidDataException>("wrong report", new byte[33]);

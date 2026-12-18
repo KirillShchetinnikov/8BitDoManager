@@ -1,20 +1,27 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace BitDo.Devices;
 
 public sealed record KeyboardState(string Profile, byte Locks,
     IReadOnlyList<Assignment> Assignments, IReadOnlyList<byte> MacroKeys,
-    string? Firmware, byte? BatteryEstimate);
+    string? Firmware, byte? BatteryEstimate)
+{
+    [JsonRequired]
+    public IReadOnlyList<string> Responses { get; init; } = [];
+}
 
 public sealed record Assignment(byte Key, byte Type, uint Value)
 {
+    [JsonIgnore]
     public string Hex => $"{Type:X2} {Value & 255:X2} {Value >> 8 & 255:X2} {Value >> 16 & 255:X2} {Value >> 24:X2}";
 }
 
 // Wire reference: OpenBitdo, dossiers/5209/jp108_hid.toml. No mode change or handshake.
 internal sealed class Retro108(Stream stream, CancellationToken token)
 {
+    private readonly List<string> responses = [];
     private enum Query : byte { Battery = 0x06, Profile = 0x80, Index = 0x81, Macros = 0x82, Mapping = 0x83, Locks = 0x88 }
 
     public static async Task<KeyboardState> ReadAsync(Stream stream, CancellationToken token)
@@ -48,13 +55,21 @@ internal sealed class Retro108(Stream stream, CancellationToken token)
         return await ReceiveAsync(command, key);
     }
 
+    private async Task<byte[]> ReadReportAsync(CancellationToken cancellation)
+    {
+        var report = new byte[33];
+        int length = await stream.ReadAsync(report, cancellation);
+        if (length > 0) responses.Add(Convert.ToHexString(report, 0, length));
+        if (length != report.Length) throw new InvalidDataException("HID report length");
+        return report;
+    }
+
     private async Task<byte[]> ReceiveAsync(Query command, byte key = 0)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(1000);
-        var report = new byte[33];
-        int length = await stream.ReadAsync(report, timeout.Token);
-        if (length != 33 || report[0] != 0x54 || report[1] != (byte)command ||
+        var report = await ReadReportAsync(timeout.Token);
+        if (report[0] != 0x54 || report[1] != (byte)command ||
             (command == Query.Mapping && report[2] != key))
             throw new InvalidDataException($"HID 0x{(byte)command:X2} / 0x{key:X2}");
         return report;
@@ -90,7 +105,10 @@ internal sealed class Retro108(Stream stream, CancellationToken token)
         catch (InvalidDataException) { }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
         token.ThrowIfCancellationRequested();
-        return new(profile, locks, assignments, macros, firmware, estimate);
+        return new(profile, locks, assignments.AsReadOnly(), macros.AsReadOnly(), firmware, estimate)
+        {
+            Responses = responses.AsReadOnly()
+        };
     }
 
     // Exact read-version request used by the vendor's -r mode. Never accept a command or payload from callers.
@@ -100,12 +118,11 @@ internal sealed class Retro108(Stream stream, CancellationToken token)
         limit.CancelAfter(1000);
         byte[] request = [0xB2, 0xAA, 0x55, 0x03, 0xFC, 0x01, 0x60, 0x60, .. new byte[25]];
         await stream.WriteAsync(request, limit.Token);
-        var first = new byte[33];
-        var tail = new byte[33];
-        if (await stream.ReadAsync(first, limit.Token) != 33 ||
-            first is not [0xB1, 0xAA, 0x55, 40, 0xD7, _, 0xA3, 1, 0x60, 0, ..] ||
-            await stream.ReadAsync(tail, limit.Token) != 33 || tail[0] != 0xB1)
+        var first = await ReadReportAsync(limit.Token);
+        if (first is not [0xB1, 0xAA, 0x55, 40, 0xD7, _, 0xA3, 1, 0x60, 0, ..])
             throw new InvalidDataException("HID 0xB1");
+        var tail = await ReadReportAsync(limit.Token);
+        if (tail[0] != 0xB1) throw new InvalidDataException("HID 0xB1");
 
         byte[] data = [.. first, .. tail.AsSpan(1)];
         int sum = 0;
