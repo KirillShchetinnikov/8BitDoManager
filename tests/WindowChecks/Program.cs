@@ -82,8 +82,9 @@ internal static partial class Program
         await window.LoadAsync(false);
         Verify(window.Mappings.Items.Count == 10 && window.Profile.Text == "Игры" &&
             window.Macros.Text == "K1" && window.Locks.Text == "Win, Alt+F4", "connect and read summary");
+        var rows = window.Mappings.ItemsSource;
         await window.LoadAsync(false);
-        Verify(reads == 1, "no polling reads for unchanged keyboard");
+        Verify(reads == 1 && window.Mappings.ItemsSource == rows, "unchanged keyboard keeps the mapping list");
         window.All.IsChecked = true;
         Verify(window.Mappings.Items.Count == 11 && ((Row)window.Mappings.Items[0]).Action == "L Ctrl + C",
             "all mappings include ordinary keys and extra buttons");
@@ -115,7 +116,16 @@ internal static partial class Program
             0x2dc8, 0x5209, 0x114, 0xff01, 1, 0, 0);
         HidDevice[] devices = [usb];
         int usbReads = 0, bleReads = 0;
-        var window = new MainWindow(new(), () => devices, (_, _) =>
+        bool transientDisconnect = false;
+        IReadOnlyList<HidDevice> Discover()
+        {
+            if (!transientDisconnect) return devices;
+            transientDisconnect = false;
+            return [];
+        }
+
+        var firstBluetooth = new TaskCompletionSource<BluetoothInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var window = new MainWindow(new(), Discover, (_, _) =>
         {
             usbReads++;
             return Task.FromResult(Sample(true));
@@ -124,13 +134,22 @@ internal static partial class Program
             if (device != ble) throw new Exception("wrong Bluetooth target");
             bleReads++;
             if (bleReads == 2) throw new IOException("disconnected");
-            return Task.FromResult(bleReads == 1 ? new BluetoothInfo("1.1.5r", 100) : new BluetoothInfo(null, 0));
+            return bleReads == 1 ? firstBluetooth.Task : Task.FromResult(new BluetoothInfo(null, 0));
         });
         var hwnd = new WindowInteropHelper(window).EnsureHandle();
         await window.LoadAsync(true);
         Verify(window.Backups.CreateButton.IsEnabled && window.Mappings.Items.Count > 0, "USB profile before Bluetooth");
+        var rows = window.Mappings.ItemsSource;
+        transientDisconnect = true;
         devices = [ble];
-        await DeviceChangedAsync(hwnd, () => window.Status.Text == "Подключена по Bluetooth");
+        await DeviceChangedAsync(hwnd, () => Volatile.Read(ref bleReads) == 1);
+        Verify(window.Mappings.ItemsSource == rows && window.Profile.Text == "Work" &&
+            window.Keyboard.Opacity == 1 && window.LayoutView.Actual.Text == "L Ctrl + C" &&
+            !window.Backups.CreateButton.IsEnabled && !window.LayoutView.Choose.IsEnabled,
+            "USB profile stays visible and read-only while switching to Bluetooth");
+        firstBluetooth.SetResult(new("1.1.5r", 100));
+        for (int i = 0; i < 100 && !window.RefreshButton.IsEnabled; i++) await Task.Delay(25);
+        Verify(window.Status.Text == "Подключена по Bluetooth", "Bluetooth connection after mode switch");
         Verify(usbReads == 1 && bleReads == 1 && window.Firmware.Text.EndsWith("1.1.5r") &&
             window.Battery.Text.EndsWith("100%") && !window.Battery.Text.Contains('≈') &&
             window.LayoutView.Connection.Text.Contains("Bluetooth"), "Bluetooth firmware and measured battery");

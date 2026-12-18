@@ -54,19 +54,27 @@ public partial class KeyboardView : UserControl
 
     private string T(string ru, string en) => ui.T(ru, en);
 
+    internal void BeginReading()
+    {
+        state = null;
+        Options.IsOpen = false;
+        Choose.IsEnabled = false;
+        ReleaseKeys();
+    }
+
     internal bool SetContext(Presentation presentation, HidDevice? device, KeyboardState? current,
         bool busy, bool collapsed, string status, BluetoothInfo? info, KeyboardState? cached)
     {
         ui = presentation;
         state = busy ? null : current;
-        bluetooth = !busy && info != null;
-        displayed = bluetooth ? cached : state;
+        bluetooth = info != null;
+        displayed = bluetooth ? cached : current;
         bool discarded = !busy && draft.Update(device, current);
         if (state == null) { Options.IsOpen = false; ReleaseKeys(); }
-        Connection.Text = bluetooth ? "Bluetooth" : state == null ? status :
+        Connection.Text = bluetooth ? "Bluetooth" : current == null ? status :
             device?.IsReceiver == true ? T("2,4 ГГц", "2.4 GHz") : "USB";
         Connection.ToolTip = status;
-        Connection.Foreground = Signal.Fill = (Brush)FindResource(state != null || bluetooth ? "Online" : "Muted");
+        Connection.Foreground = Signal.Fill = (Brush)FindResource(current != null || bluetooth ? "Online" : "Muted");
         SelectedLabel.Text = T("Выбрана", "Selected");
         PressedLabel.Text = T("Нажата", "Pressed");
         EditedLabel.Text = T("Изменена", "Changed");

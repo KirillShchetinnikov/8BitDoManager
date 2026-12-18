@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private BluetoothInfo? bluetooth;
     private Exception? problem;
     private bool busy;
+    private bool loading;
     private bool pending;
     private bool saveFailed;
     private readonly BackupHistory? history;
@@ -112,38 +113,36 @@ public partial class MainWindow : Window
 
     internal async Task LoadAsync(bool force, bool manual = false)
     {
-        if (busy) { pending = true; return; }
+        if (loading) { pending = true; return; }
         if (lifetime.IsCancellationRequested) return;
-        busy = true;
+        loading = true;
+        IReadOnlyList<HidDevice> found = [];
         var token = lifetime.Token;
         string? saved = null;
         try
         {
-            if (force)
-            {
-                problem = null;
-                backupError = null;
-                cacheError = null;
-                current = null;
-                state = null;
-                bluetooth = null;
-                Render();
-            }
-            var found = await Task.Run(discover, token);
+            if (force) BeginReading();
+            found = await Task.Run(discover, token);
             token.ThrowIfCancellationRequested();
+            // Windows can remove the USB interfaces before reporting the new transport.
+            if (!force && (state != null || bluetooth != null) && !found.Any(d => d.CanRead || d.IsBluetooth))
+            {
+                await Task.Delay(debounce.Interval, token);
+                found = await Task.Run(discover, token);
+                token.ThrowIfCancellationRequested();
+            }
             if (!force && problem == null && devices.SequenceEqual(found)) return;
-            devices = found;
-            device = found.FirstOrDefault();
-            state = null;
-            bluetooth = null;
-            current = null;
+            if (!force) BeginReading();
+            var next = found.FirstOrDefault();
+            KeyboardState? nextState = null;
+            BluetoothInfo? nextBluetooth = null;
+            Backup? snapshot = null;
             problem = null;
             backupError = null;
             cacheError = null;
-            Render();
-            if (device?.IsBluetooth == true)
+            if (next?.IsBluetooth == true)
             {
-                bluetooth = await Task.Run(() => readBluetooth(device, token), token);
+                nextBluetooth = await Task.Run(() => readBluetooth(next, token), token);
                 token.ThrowIfCancellationRequested();
                 if (lastProfile == null && history != null)
                 {
@@ -151,20 +150,23 @@ public partial class MainWindow : Window
                     catch (Exception ex) when (StorageError(ex)) { cacheError = ex; }
                 }
             }
-            else if (device?.CanRead == true)
+            else if (next?.CanRead == true)
             {
-                state = await Task.Run(() => read(device, token), token);
+                nextState = await Task.Run(() => read(next, token), token);
                 token.ThrowIfCancellationRequested();
-                current = Backup.Capture(device, state, DateTimeOffset.UtcNow, automatic: !manual);
-                lastProfile = current;
+                snapshot = Backup.Capture(next, nextState, DateTimeOffset.UtcNow, automatic: !manual);
                 if (history != null)
                 {
-                    try { await Task.Run(() => history.CacheProfileAsync(current, token), token); }
+                    try { await Task.Run(() => history.CacheProfileAsync(snapshot, token), token); }
                     catch (Exception ex) when (StorageError(ex)) { cacheError = ex; }
-                    try { saved = await Task.Run(() => history.AddAsync(current, token), token); }
+                    try { saved = await Task.Run(() => history.AddAsync(snapshot, token), token); }
                     catch (Exception ex) when (StorageError(ex)) { backupError = ex; }
                 }
             }
+            state = nextState;
+            bluetooth = nextBluetooth;
+            current = snapshot;
+            if (snapshot != null) lastProfile = snapshot;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException
@@ -173,19 +175,31 @@ public partial class MainWindow : Window
             state = null;
             bluetooth = null;
             current = null;
+            backupError = cacheError = null;
             problem = ex;
         }
         finally
         {
+            loading = false;
             busy = false;
-            if (!token.IsCancellationRequested)
-            {
-                Render();
-                if (pending) { pending = false; debounce.Start(); }
-            }
+            if (pending && !token.IsCancellationRequested) { pending = false; debounce.Start(); }
         }
-        if (!token.IsCancellationRequested && history != null && Backups.Visibility == Visibility.Visible)
+        if (token.IsCancellationRequested) return;
+        devices = found;
+        device = found.FirstOrDefault();
+        Render();
+        if (history != null && Backups.Visibility == Visibility.Visible)
             await Backups.ReloadAsync(history, token, manual ? saved : null);
+    }
+
+    private void BeginReading()
+    {
+        busy = true;
+        UpdateRefreshButton();
+        Backups.SetContext(ui, current, busy);
+        LayoutView.BeginReading();
+        UpdateLighting();
+        Status.Text = T("Чтение устройства…", "Reading device…");
     }
 
     private void ChangeTheme(object sender, RoutedEventArgs e)
@@ -241,10 +255,20 @@ public partial class MainWindow : Window
         ThemeButton.Content = settings.Dark ? "\uE706" : "\uE708";
         ThemeButton.ToolTip = settings.Dark ? T("Светлая тема", "Light mode") : T("Тёмная тема", "Dark mode");
         System.Windows.Automation.AutomationProperties.SetName(ThemeButton, (string)ThemeButton.ToolTip);
+        UpdateRefreshButton();
+        RenderDevice();
+    }
+
+    private void UpdateRefreshButton()
+    {
         RefreshButton.IsEnabled = !busy;
         RefreshLabel.Text = busy ? T("Чтение…", "Reading…") : T("Обновить", "Refresh");
         RefreshButton.ToolTip = RefreshLabel.Text + " (F5)";
         System.Windows.Automation.AutomationProperties.SetName(RefreshButton, RefreshLabel.Text);
+    }
+
+    private void RenderDevice()
+    {
         var profile = DisplayedProfile;
         var cached = CachedProfile;
         CacheNote.Visibility = cached != null && Backups.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
