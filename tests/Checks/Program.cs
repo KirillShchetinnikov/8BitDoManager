@@ -1,5 +1,16 @@
 using BitDo.Devices;
 
+if (args is ["--super-a-plan", var path])
+{
+    try { Console.WriteLine(SuperAProtocol.Describe(await BackupFile.OpenAsync(path))); }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+    {
+        Console.Error.WriteLine($"Не удалось проверить копию. {ex.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--super-a"])
 {
     await Offline.CheckSuperAAsync();

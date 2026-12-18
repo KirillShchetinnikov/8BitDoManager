@@ -89,7 +89,7 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
         current.State.Assignments.OrderBy(a => a.Key).SequenceEqual(plan.Expected.Assignments.OrderBy(a => a.Key));
 
     // Restrict the trial to actions with known meanings, even if a generic preview can show the raw code.
-    private static bool KnownAction(Assignment action) => action.Type switch
+    internal static bool KnownAction(Assignment action) => action.Type switch
     {
         7 => action.Value is > 0 and <= 0xFFFF && (byte)action.Value is 0 or >= 0xE0 and <= 0xE7 &&
             (action.Value >> 8) is 0 or >= 4 and <= 0x63 or 0x65 or >= 0x68 and <= 0x73 or >= 0xE0 and <= 0xE7,

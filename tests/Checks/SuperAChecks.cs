@@ -40,6 +40,7 @@ internal static partial class Offline
             }
 
             var baseline = await new SimulatedKeyboard().ProfileAsync();
+            await CheckSuperAProtocolAsync(baseline);
             var change = new SuperAPlan(Usb, baseline, 0x6800);
             var unchanged = new SimulatedKeyboard { SuperA = F13 };
             var same = new SuperAPlan(Usb, await unchanged.ProfileAsync(), 0x6800);
