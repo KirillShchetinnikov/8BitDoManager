@@ -16,11 +16,20 @@ internal static class SuperAProtocol
             return "Для пробы нужна проводная Retro 108 (5209).";
         if (snapshot.Device.Revision != 0x0114 || state.Firmware != "1.1.5r")
             return "Проба рассчитана на USB-ревизию 0114 и прошивку 1.1.5r.";
-        if (string.IsNullOrWhiteSpace(state.Profile))
-            return "Профиль без имени. Создание или очистка профиля затрагивает больше одной кнопки.";
+        if (state.Responses.Count == 0 || state.Responses[^1].Length != 66 || Convert.FromHexString(state.Responses[^1]) is not
+            [0x54, 6, _, _, 0xC8, 0x2D, 9, 0x52, ..])
+            return "Не подтверждён последний ответ проводной Retro 108.";
         if (state.MacroKeys.Count != 0) return "Не прочитаны шаги макросов.";
         if (state.Locks > 7 || !state.Assignments.All(SuperATrial.KnownAction))
             return "Есть неизвестные назначения или блокировки.";
+        if (state.Assignments.Any(a => a.Key == Keys108.SuperA && !CanEncode(a)))
+            return "В исходном назначении Super A есть байт FF. Точный возврат не подтверждён.";
+        foreach (var response in state.Responses.Where(s => s.StartsWith("5483", StringComparison.Ordinal)))
+        {
+            // The firmware returns eight bytes per slot, not just type + uint32.
+            if (Convert.FromHexString(response).AsSpan(8, 3).ContainsAnyExcept((byte)0))
+                return "В записях клавиш есть дополнительные данные, которые нельзя восстановить.";
+        }
         if (!IndexMatches(state)) return "Индекс назначений расходится с ответами по клавишам.";
         return null;
     }
@@ -43,16 +52,21 @@ internal static class SuperAProtocol
         return false;
     }
 
-    // DOS-5209-JP108-HID, write_mapping. A null mapping uses type 07 with zero value.
+    // Firmware 1.1.5r skips FF bytes when merging slots (0x885C).
+    private static bool CanEncode(Assignment mapping) => mapping.Key == Keys108.SuperA &&
+        SuperATrial.KnownAction(mapping) && !BitConverter.GetBytes(mapping.Value).Contains((byte)0xFF);
+
+    // DOS-5209-JP108-HID framing. In the 1.1.5r handler at 0xF820 the self-mapping
+    // with no modifier clears the entire slot. Type 07 with zero value can leave a type byte.
     internal static byte[] Report(Assignment? mapping)
     {
-        if (mapping != null && (mapping.Key != Keys108.SuperA || !SuperATrial.KnownAction(mapping)))
+        if (mapping != null && !CanEncode(mapping))
             throw new InvalidDataException("Unsupported Super A mapping.");
         var report = new byte[33];
         ReadOnlySpan<byte> prefix = [0x52, 0xFA, 0x03, 0x0C, 0, 0xAA, 0x09, 0x71, Keys108.SuperA];
         prefix.CopyTo(report);
         report[9] = mapping?.Type ?? 7;
-        BinaryPrimitives.WriteUInt32LittleEndian(report.AsSpan(10), mapping?.Value ?? 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(report.AsSpan(10), mapping?.Value ?? (uint)Keys108.SuperA << 8);
         return report;
     }
 

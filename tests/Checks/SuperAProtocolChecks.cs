@@ -7,20 +7,37 @@ internal static partial class Offline
         static string Bytes(Assignment? mapping) => Convert.ToHexString(SuperAProtocol.Report(mapping));
         string padding = new('0', 38);
         Check(Bytes(F13) == "52FA030C00AA0971E90700680000" + padding &&
-            Bytes(null) == "52FA030C00AA0971E90700000000" + padding &&
+            Bytes(null) == "52FA030C00AA0971E90700E90000" + padding &&
             Bytes(CopyAction) == "52FA030C00AA0971E907E0060000" + padding,
             "33-byte USB Super A reports for F13, clear and Ctrl+C");
         Check(Bytes(new(233, 12, 0xCD)) == "52FA030C00AA0971E90CCD000000" + padding &&
-            Bytes(new(233, 1, 0xFF000000)) == "52FA030C00AA0971E901000000FF" + padding,
+            Bytes(new(233, 1, 0x01000000)) == "52FA030C00AA0971E90100000001" + padding,
             "recovery preserves media and mouse type and all four value bytes");
+        await ExpectAsync<InvalidDataException>("firmware skips FF bytes during the merge",
+            () => Task.FromResult(Bytes(new(233, 1, 0xFF000000))));
         var snapshot = Backup.Capture(Usb, baseline, DateTimeOffset.UtcNow, true);
         Check(SuperAProtocol.Describe(snapshot).Contains(Bytes(null)) &&
-            SuperAProtocol.BlockReason(snapshot with { State = baseline with { Profile = "" } }) != null &&
+            SuperAProtocol.BlockReason(snapshot with { State = baseline with { Profile = "" } }) == null &&
             SuperAProtocol.BlockReason(snapshot with { Device = snapshot.Device with { Product = 0x520A } }) != null &&
             SuperAProtocol.BlockReason(snapshot with { Device = snapshot.Device with { Revision = 0x113 } }) != null &&
             SuperAProtocol.BlockReason(snapshot with { State = baseline with { Firmware = null } }) != null &&
             SuperAProtocol.BlockReason(snapshot with { State = baseline with { MacroKeys = [233] } }) != null,
-            "preflight requires named wired profile, matching revision and firmware, no macros");
+            "preflight needs matching USB firmware and no macros, never a profile name change");
+        var wheel = await new SimulatedKeyboard { SuperA = new(233, 1, 0xFF000000) }.ProfileAsync();
+        Check(SuperAProtocol.BlockReason(snapshot with { State = wheel }) != null,
+            "reject a trial before changing a Super A action that cannot be restored exactly");
+        var frames = baseline.Responses.Select(Convert.FromHexString).ToArray();
+        frames.Single(r => r[1] == 0x83 && r[2] == 233)[10] = 1;
+        using var extra = new Reports(frames);
+        var extended = await Retro108.ReadAsync(extra, default);
+        Check(SuperAProtocol.BlockReason(snapshot with { State = extended }) != null,
+            "unparsed bytes of the eight-byte mapping prevent a lossy restore");
+        frames.Single(r => r[1] == 0x83 && r[2] == 233)[10] = 0;
+        frames[^1] = frames[^1][..8];
+        using var incomplete = new Reports(frames);
+        var partial = await Retro108.ReadAsync(incomplete, default);
+        Check(partial.Firmware != null && SuperAProtocol.BlockReason(snapshot with { State = partial }) != null,
+            "a truncated final USB response blocks the probe even when firmware was read");
         var missing = baseline with { Assignments = [.. baseline.Assignments, F13] };
         Check(SuperAProtocol.BlockReason(snapshot with { State = missing }) != null,
             "reject a button absent from the mapping index");
