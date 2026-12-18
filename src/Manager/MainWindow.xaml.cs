@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     private Preferences settings;
     private readonly Action<Preferences> save;
+    private readonly KeyLighting lighting;
     private readonly Func<IReadOnlyList<HidDevice>> discover;
     private readonly Func<HidDevice, CancellationToken, Task<KeyboardState>> read;
     private Presentation ui;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         settings = preferences;
         ui = new Presentation(settings.English);
         InitializeComponent();
+        lighting = new KeyLighting(LayoutView);
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
         LayoutView.Fold.Click += (_, _) =>
@@ -53,16 +55,31 @@ public partial class MainWindow : Window
         Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));
         ApplyTheme();
         Render();
-        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(OnDeviceChange);
+        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(OnWindowMessage);
+        Activated += (_, _) => UpdateLighting();
+        Deactivated += (_, _) => lighting.Disable();
         Loaded += async (_, _) => await LoadAsync(true);
-        Closed += (_, _) => { debounce.Stop(); lifetime.Cancel(); };
+        Closed += (_, _) => { debounce.Stop(); lifetime.Cancel(); lighting.Disable(); };
         debounce.Tick += async (_, _) => { debounce.Stop(); await LoadAsync(false); };
         InputBindings.Add(new KeyBinding(NavigationCommands.Refresh, Key.F5, ModifierKeys.None));
         CommandBindings.Add(new CommandBinding(NavigationCommands.Refresh, Refresh));
     }
 
-    private nint OnDeviceChange(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    private void UpdateLighting()
     {
+        bool active = IsActive && LayoutView.Visibility == Visibility.Visible && state != null &&
+            !busy && devices.Count(d => d.CanRead) == 1;
+        if (!active) lighting.Disable();
+        bool available = active && lighting.Enable(new WindowInteropHelper(this).Handle);
+        LayoutView.PressedLabel.Opacity = available ? 1 : .65;
+        LayoutView.PressedLabel.ToolTip = available
+            ? T("Нажатия Retro 108 в активном окне", "Retro 108 keys in the active window")
+            : T("Подсветка физических нажатий недоступна", "Physical key highlighting unavailable");
+    }
+
+    private nint OnWindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message == 0x00FF && wParam == 0 && IsActive) lighting.Receive(lParam); // WM_INPUT, RIM_INPUT
         // WM_DEVICECHANGE, DBT_DEVNODES_CHANGED. Coalesce multiple notifications from composite devices.
         if (message == 0x0219 && wParam == 7)
         {
@@ -254,6 +271,7 @@ public partial class MainWindow : Window
             warning += T(" Черновик сброшен. Данные клавиатуры изменились или недоступны.",
                          " Draft cleared. Keyboard settings changed or are unavailable.");
         RenderNavigation();
+        UpdateLighting();
         Alert.Text = warning;
         Alert.ToolTip = problem?.Message ?? backupError?.Message;
         Alert.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;

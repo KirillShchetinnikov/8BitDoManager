@@ -47,6 +47,21 @@ internal static partial class Program
         await window.LoadAsync(true);
         Verify(view.Visibility == Visibility.Visible && view.Keys.Count == 116 && view.Selected == 233 &&
             view.Actual.Text == "Не назначено" && view.Choose.IsEnabled, "keyboard page with read-only live assignments");
+        var lighting = new KeyLighting(view);
+        Verify(KeyLighting.IsRetro(device.Path) && !KeyLighting.IsRetro(device.Path.Replace("5209", "520a")),
+            "lighting accepts only the wired Retro 108");
+        Verify(lighting.Enable(source.Handle), "foreground Raw Input registration");
+        lighting.Show(0x11, 0, 0x57);
+        lighting.Show(0x11, 0, 0x57);
+        lighting.Show(0x1C, 2, 0x0D);
+        Verify(view.Keys[26].Held && view.Keys[88].Held && !view.Keys[40].Held && view.Selected == 233,
+            "simulated W and keypad Enter do not change selection");
+        lighting.Show(0x11, 1, 0x57);
+        Verify(!view.Keys[26].Held && view.Keys[88].Held, "key release after auto repeat");
+        lighting.Disable();
+        Verify(view.Keys.Values.All(k => !k.Held) && KeyLighting.Usage(0x1D, 2, 0) == 228 &&
+            KeyLighting.Usage(0x48, 0, 0) == 96 && KeyLighting.Usage(0x48, 2, 0) == 82 &&
+            KeyLighting.Usage(0xFF, 0, 0) == 0, "focus loss clears keys and extended codes stay distinct");
         Pick(233, "Ctrl+C");
         Pick(232, "Ctrl+V");
         Pick(240, "F13");

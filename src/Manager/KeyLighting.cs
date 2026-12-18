@@ -1,0 +1,116 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace BitDo.Manager;
+
+// Receive foreground keyboard events only while the Retro 108 page is active.
+// No character conversion, event history, hooks or suppression of normal Windows input.
+internal sealed class KeyLighting(KeyboardView view)
+{
+    private nint target;
+    private nint source;
+
+    internal bool Enable(nint hwnd)
+    {
+        if (hwnd == target) return true;
+        var registration = new Device { Page = 1, Usage = 6, Window = hwnd };
+        if (!RegisterRawInputDevices(ref registration, 1, (uint)Marshal.SizeOf<Device>())) return false;
+        target = hwnd;
+        return true;
+    }
+
+    internal void Disable()
+    {
+        if (target != 0)
+        {
+            var remove = new Device { Page = 1, Usage = 6, Flags = 1 }; // RIDEV_REMOVE
+            RegisterRawInputDevices(ref remove, 1, (uint)Marshal.SizeOf<Device>());
+        }
+        target = source = 0;
+        view.ReleaseKeys();
+    }
+
+    internal void Receive(nint input)
+    {
+        if (target == 0) return;
+        uint size = (uint)Marshal.SizeOf<KeyboardPacket>();
+        const uint ridInput = 0x10000003;
+        uint read = GetRawInputData(input, ridInput, out var packet, ref size, (uint)Marshal.SizeOf<Header>());
+        if (read != Marshal.SizeOf<KeyboardPacket>() || packet.Info.Type != 1 || packet.Info.Device == 0 ||
+            packet.VirtualKey == 255) return;
+        if (packet.Info.Device != source)
+        {
+            const uint name = 0x20000007;
+            var path = new StringBuilder(512);
+            uint length = (uint)path.Capacity;
+            if (GetRawInputDeviceInfoW(packet.Info.Device, name, path, ref length) == uint.MaxValue ||
+                !IsRetro(path.ToString())) return;
+            source = packet.Info.Device;
+        }
+        Show(packet.Scan, packet.Flags, packet.VirtualKey);
+    }
+
+    internal static bool IsRetro(string path) =>
+        path.StartsWith(@"\\?\HID#VID_2DC8&PID_5209&", StringComparison.OrdinalIgnoreCase);
+
+    internal void Show(ushort scan, ushort flags, ushort virtualKey)
+    {
+        int id = Usage(scan, flags, virtualKey);
+        if (view.Keys.TryGetValue(id, out var button)) button.SetHeld((flags & 1) == 0);
+    }
+
+    // Set 1 make codes in scan order, translated to the keyboard page IDs used in RetroLayout.
+    private static ReadOnlySpan<byte> Standard =>
+    [
+        0, 41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 42, 43, // Esc – Tab
+        20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 40, 224, 4, 22,
+        7, 9, 10, 11, 13, 14, 15, 51, 52, 53, 225, 49, 29, 27, 6, 25,
+        5, 17, 16, 54, 55, 56, 229, 85, 226, 44, 57, 58, 59, 60, 61, 62,
+        63, 64, 65, 66, 67, 83, 71, 95, 96, 97, 86, 92, 93, 94, 87, 89,
+        90, 91, 98, 99, 0, 0, 0, 68, 69
+    ];
+
+    internal static int Usage(int scan, int flags, int virtualKey)
+    {
+        if (virtualKey == 0x13) return 72; // Pause shares a make code with Num Lock
+        if ((flags & 4) != 0) return 0; // E1 prefix
+        if ((flags & 2) != 0) return scan switch
+        {
+            0x1C => 88, 0x1D => 228, 0x35 => 84, 0x37 => 70, 0x38 => 230, 0x45 => 83,
+            0x47 => 74, 0x48 => 82, 0x49 => 75, 0x4B => 80, 0x4D => 79, 0x4F => 77,
+            0x50 => 81, 0x51 => 78, 0x52 => 73, 0x53 => 76, 0x5B => 227,
+            0x20 => RetroLayout.Mute, 0x21 => RetroLayout.Calculator, _ => 0
+        };
+        return (uint)scan < Standard.Length ? Standard[scan] : 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Device
+    {
+        public ushort Page, Usage;
+        public uint Flags;
+        public nint Window;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Header
+    {
+        public uint Type, Size;
+        public nint Device, WParam;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardPacket
+    {
+        public Header Info;
+        public ushort Scan, Flags, Reserved, VirtualKey;
+        public uint Message, Extra;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool RegisterRawInputDevices(ref Device device, uint count, uint size);
+    [DllImport("user32.dll")]
+    private static extern uint GetRawInputData(nint raw, uint command, out KeyboardPacket data, ref uint size, uint headerSize);
+    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern uint GetRawInputDeviceInfoW(nint handle, uint command, StringBuilder data, ref uint size);
+}
