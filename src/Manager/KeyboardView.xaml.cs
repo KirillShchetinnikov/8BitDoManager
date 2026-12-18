@@ -14,6 +14,7 @@ public partial class KeyboardView : UserControl
     private readonly KeyboardDraft draft = new();
     private Presentation ui = new(false);
     private KeyboardState? state;
+    private KeyboardState? displayed;
     private bool bluetooth;
     private int selected = Keys108.SuperA;
     internal IReadOnlyDictionary<int, KeyButton> Keys => keys;
@@ -54,11 +55,12 @@ public partial class KeyboardView : UserControl
     private string T(string ru, string en) => ui.T(ru, en);
 
     internal bool SetContext(Presentation presentation, HidDevice? device, KeyboardState? current,
-        bool busy, bool collapsed, string status, BluetoothInfo? info)
+        bool busy, bool collapsed, string status, BluetoothInfo? info, KeyboardState? cached)
     {
         ui = presentation;
         state = busy ? null : current;
         bluetooth = !busy && info != null;
+        displayed = bluetooth ? cached : state;
         bool discarded = !busy && draft.Update(device, current);
         if (state == null) { Options.IsOpen = false; ReleaseKeys(); }
         Connection.Text = bluetooth ? "Bluetooth" : state == null ? status :
@@ -75,7 +77,7 @@ public partial class KeyboardView : UserControl
         Modules.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         Fold.ToolTip = collapsed ? T("Развернуть K1–K8", "Expand K1–K8") : T("Свернуть K1–K8", "Collapse K1–K8");
         AutomationProperties.SetName(Fold, (string)Fold.ToolTip);
-        CurrentLabel.Text = T("На клавиатуре", "On keyboard");
+        CurrentLabel.Text = bluetooth && displayed != null ? T("В кеше", "Cached") : T("На клавиатуре", "On keyboard");
         DraftLabel.Text = T("В черновике", "Draft");
         Undo.Content = T("↶  Отменить", "↶  Undo");
         Choices.ItemsSource = DraftAction.Choices.Select(a => new Choice(a.Title(ui), a.Shortcut, a)).ToArray();
@@ -85,8 +87,8 @@ public partial class KeyboardView : UserControl
 
     private void Render()
     {
-        var mapped = state == null ? new Dictionary<byte, string>() :
-            ui.Rows(state, false).ToDictionary(row => row.Id, row => row.Action);
+        var mapped = displayed == null ? new Dictionary<byte, string>() :
+            ui.Rows(displayed, false).ToDictionary(row => row.Id, row => row.Action);
         foreach (var (id, button) in keys)
         {
             var cap = button.Cap;
@@ -94,8 +96,8 @@ public partial class KeyboardView : UserControl
             var edit = Changes.GetValueOrDefault(code);
             var value = mapped.GetValueOrDefault(code);
             string original = !cap.Editable ? T("Служебная клавиша", "Fixed key") :
-                bluetooth ? T("Нужен USB или 2,4 ГГц", "Use USB or 2.4 GHz") :
-                state == null ? T("Нет данных", "No data") : value ?? cap.Name;
+                displayed != null ? value ?? cap.Name :
+                bluetooth ? T("Нужен USB или 2,4 ГГц", "Use USB or 2.4 GHz") : T("Нет данных", "No data");
             string description = $"{cap.Name} · {original}" + (edit == null ? "" : $" → {edit.Shortcut}");
             string? caption = edit?.Shortcut ?? value;
             if (caption == T("Не назначено", "Unassigned")) caption = cap.External ? null : "—";

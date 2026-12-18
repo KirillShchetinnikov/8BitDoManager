@@ -265,6 +265,9 @@
         <DockPanel Background="{StaticResource Dots}">
         <TextBlock x:Name="Alert" DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"
                    Margin="26,14,26,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="CacheNote" DockPanel.Dock="Top" TextWrapping="Wrap" FontWeight="SemiBold"
+                   Background="{DynamicResource Tint}" Foreground="{DynamicResource Ink}" Padding="24,6"
+                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <Grid x:Name="Workspace" Margin="24,21,24,21">
           <local:KeyboardView x:Name="LayoutView"/>
           <local:BackupsView x:Name="Backups" Visibility="Collapsed"/>

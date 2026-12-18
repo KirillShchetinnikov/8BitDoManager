@@ -24,7 +24,7 @@ internal static partial class Program
                     LayoutChecks();
                     await KeyboardAsync(args is ["--keyboard-preview", var output] ? output : null);
                     await OfflineAsync();
-                    await WirelessAsync();
+                    await WirelessAsync(args is ["--cache-preview", var cacheFolder] ? cacheFolder : null);
                     await BackupsAsync(args is ["--backup-preview", var location] ? location : null);
                 }
                 app.Shutdown(0);
@@ -107,7 +107,7 @@ internal static partial class Program
         english.Close();
     }
 
-    private static async Task WirelessAsync()
+    private static async Task WirelessAsync(string? previewFolder)
     {
         var usb = new HidDevice(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
         var ble = new HidDevice(
@@ -134,27 +134,32 @@ internal static partial class Program
         Verify(usbReads == 1 && bleReads == 1 && window.Firmware.Text.EndsWith("1.1.5r") &&
             window.Battery.Text.EndsWith("100%") && !window.Battery.Text.Contains('≈') &&
             window.LayoutView.Connection.Text.Contains("Bluetooth"), "Bluetooth firmware and measured battery");
-        Verify(window.Mappings.Items.Count == 0 && window.Profile.Text == "—" && window.Macros.Text == "—" &&
-            window.Locks.Text == "—" && !window.Backups.CreateButton.IsEnabled && !window.LayoutView.Choose.IsEnabled &&
-            window.LayoutView.Actual.Text.Contains("USB") && window.Empty.Text.Contains("USB"),
-            "Bluetooth cannot keep USB data or create an empty profile");
+        Verify(window.Mappings.Items.Count == 10 && window.Profile.Text == "Work" && window.Macros.Text == "Нет макросов" &&
+            window.Locks.Text.Contains("Win") && !window.Backups.CreateButton.IsEnabled && !window.LayoutView.Choose.IsEnabled &&
+            window.LayoutView.Actual.Text == "L Ctrl + C" && window.Empty.Visibility == Visibility.Collapsed &&
+            window.CacheNote.Visibility == Visibility.Visible && window.CacheNote.Text.Contains("USB"),
+            "Bluetooth shows the last USB profile for viewing only");
         await window.LoadAsync(false);
         Verify(bleReads == 1, "unchanged Bluetooth device does not poll GATT");
         await window.LoadAsync(true);
         Verify(!window.Firmware.Text.Contains("1.1.5r") && !window.Battery.Text.Contains('%') &&
-            window.Alert.Visibility == Visibility.Visible, "failed Bluetooth refresh clears old telemetry");
+            window.Alert.Visibility == Visibility.Visible && window.Mappings.Items.Count == 0 &&
+            window.Profile.Text == "—", "failed Bluetooth refresh clears the profile and old telemetry");
         await window.LoadAsync(true);
         window.LanguageButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         Verify(window.Status.Text == "Connected via Bluetooth" && window.Battery.Text.EndsWith("0%") &&
-            window.Firmware.Text.EndsWith("—") && window.Empty.Text.Contains("USB"), "partial Bluetooth data in English");
+            window.Firmware.Text.EndsWith("—") && window.LayoutView.CurrentLabel.Text == "Cached" &&
+            window.Profile.Text == "Work", "partial Bluetooth data in English never borrows USB telemetry");
         devices = [];
         await window.LoadAsync(false);
-        Verify(!window.LayoutView.Connection.Text.Contains("Bluetooth") && !window.Battery.Text.Contains('%'),
+        Verify(!window.LayoutView.Connection.Text.Contains("Bluetooth") && !window.Battery.Text.Contains('%') &&
+            window.Mappings.Items.Count == 0 && window.Profile.Text == "—",
             "Bluetooth disconnect clears the connection");
         devices = [usb];
         await window.LoadAsync(false);
         Verify(window.LayoutView.Connection.Text == "USB" && window.LayoutView.Choose.IsEnabled &&
-            window.Backups.CreateButton.IsEnabled && usbReads == 2, "return to wired profile");
+            window.Backups.CreateButton.IsEnabled && usbReads == 2 && window.CacheNote.Visibility == Visibility.Collapsed,
+            "return to wired profile");
         window.Close();
 
         var receiver = usb with { Product = 0x520a, Revision = 0x108, Path = @"\\?\hid#vid_2dc8&pid_520a&mi_01#test" };
@@ -172,6 +177,7 @@ internal static partial class Program
         Verify(radio.Mappings.Items.Count == 0 && !radio.Backups.CreateButton.IsEnabled &&
             radio.Status.Text.Contains("приёмник") && radio.Alert.Text.Contains("F5"), "no stale profile when only receiver remains");
         radio.Close();
+        await ProfileCacheAsync(usb, receiver, ble, previewFolder);
     }
 
     // Explicit, local visual check. Read the actual device without creating any backups.

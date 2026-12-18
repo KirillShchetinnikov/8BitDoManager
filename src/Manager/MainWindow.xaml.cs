@@ -30,6 +30,11 @@ public partial class MainWindow : Window
     private readonly BackupHistory? history;
     private Backup? current;
     private Exception? backupError;
+    private Exception? cacheError;
+    private Backup? lastProfile;
+    // Keep the cache out of live telemetry, backup comparisons and draft editing.
+    private Backup? CachedProfile => bluetooth == null ? null : lastProfile;
+    private KeyboardState? DisplayedProfile => state ?? CachedProfile?.State;
 
     public MainWindow() : this(Preferences.Load(), WindowsHid.Discover, WindowsHid.ReadAsync,
         new BackupHistory(Path.Combine(AppContext.BaseDirectory, "Backups"))) { }
@@ -102,6 +107,9 @@ public partial class MainWindow : Window
 
     private async void Refresh(object sender, RoutedEventArgs e) => await LoadAsync(true);
 
+    private static bool StorageError(Exception ex) =>
+        ex is IOException or InvalidDataException or UnauthorizedAccessException;
+
     internal async Task LoadAsync(bool force, bool manual = false)
     {
         if (busy) { pending = true; return; }
@@ -115,6 +123,7 @@ public partial class MainWindow : Window
             {
                 problem = null;
                 backupError = null;
+                cacheError = null;
                 current = null;
                 state = null;
                 bluetooth = null;
@@ -130,25 +139,30 @@ public partial class MainWindow : Window
             current = null;
             problem = null;
             backupError = null;
+            cacheError = null;
             Render();
             if (device?.IsBluetooth == true)
             {
                 bluetooth = await Task.Run(() => readBluetooth(device, token), token);
                 token.ThrowIfCancellationRequested();
+                if (lastProfile == null && history != null)
+                {
+                    try { lastProfile = await Task.Run(() => history.LatestProfileAsync(token), token); }
+                    catch (Exception ex) when (StorageError(ex)) { cacheError = ex; }
+                }
             }
             else if (device?.CanRead == true)
             {
                 state = await Task.Run(() => read(device, token), token);
                 token.ThrowIfCancellationRequested();
                 current = Backup.Capture(device, state, DateTimeOffset.UtcNow, automatic: !manual);
+                lastProfile = current;
                 if (history != null)
                 {
+                    try { await Task.Run(() => history.CacheProfileAsync(current, token), token); }
+                    catch (Exception ex) when (StorageError(ex)) { cacheError = ex; }
                     try { saved = await Task.Run(() => history.AddAsync(current, token), token); }
-                    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-                    {
-                        // Archive errors should not hide a successful reading.
-                        backupError = ex;
-                    }
+                    catch (Exception ex) when (StorageError(ex)) { backupError = ex; }
                 }
             }
         }
@@ -231,7 +245,20 @@ public partial class MainWindow : Window
         RefreshLabel.Text = busy ? T("Чтение…", "Reading…") : T("Обновить", "Refresh");
         RefreshButton.ToolTip = RefreshLabel.Text + " (F5)";
         System.Windows.Automation.AutomationProperties.SetName(RefreshButton, RefreshLabel.Text);
-        ProfileLabel.Text = T("Профиль в памяти", "Stored profile");
+        var profile = DisplayedProfile;
+        var cached = CachedProfile;
+        CacheNote.Visibility = cached != null && Backups.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        CacheNote.Text = "";
+        if (cached != null)
+        {
+            string source = cached.Device.Product == 0x520A ? T("Приёмник 2,4 ГГц", "2.4 GHz receiver") : "USB";
+            string time = cached.CapturedAt.LocalDateTime.ToString("dd.MM.yyyy HH:mm:ss");
+            CacheNote.Text = T($"Профиль из кеша   ·   {source}   ·   Прочитан {time}",
+                               $"Cached profile   ·   {source}   ·   Read {time}");
+            CacheNote.ToolTip = T("Чтобы обновить профиль, подключитесь по USB или через приёмник и нажмите F5.",
+                                  "To update the profile, connect via USB or the receiver and press F5.");
+        }
+        ProfileLabel.Text = cached != null ? T("Профиль из кеша", "Cached profile") : T("Профиль в памяти", "Stored profile");
         LocksLabel.Text = T("Блокировки", "Locks");
         MacrosLabel.Text = T("Макросы", "Macros");
         MappingLabel.Text = T("Назначения", "Assignments");
@@ -273,11 +300,11 @@ public partial class MainWindow : Window
         Battery.ToolTip = device?.IsBluetooth == true ? null :
             T("Предварительная оценка. Шкала ещё не проверена при разном заряде.",
             "Preliminary estimate. The scale has not been verified at different charge levels.");
-        Profile.Text = state == null ? "—" : string.IsNullOrWhiteSpace(state.Profile) ? T("Нет имени", "No name") : state.Profile;
+        Profile.Text = profile == null ? "—" : string.IsNullOrWhiteSpace(profile.Profile) ? T("Нет имени", "No name") : profile.Profile;
         Profile.ToolTip = Profile.Text;
-        Locks.Text = state == null ? "—" : ui.Locks(state.Locks);
-        Macros.Text = state == null ? "—" : state.MacroKeys.Count == 0 ? T("Нет макросов", "No macros") :
-            string.Join(", ", state.MacroKeys.Select(Keys108.Name));
+        Locks.Text = profile == null ? "—" : ui.Locks(profile.Locks);
+        Macros.Text = profile == null ? "—" : profile.MacroKeys.Count == 0 ? T("Нет макросов", "No macros") :
+            string.Join(", ", profile.MacroKeys.Select(Keys108.Name));
         string? warning = problem switch
         {
             TimeoutException or ReceiverOfflineException when receiver => T("Включите режим 2,4 ГГц, нажмите клавишу и обновите данные (F5).",
@@ -301,30 +328,33 @@ public partial class MainWindow : Window
         if (backupError != null)
             warning += T(" Копия не сохранена. Проверьте папку Backups и права на запись.",
                          " Backup failed. Check the Backups folder and write permissions.");
-        if (LayoutView.SetContext(ui, device, state, busy, settings.ExternalCollapsed, Status.Text, bluetooth))
+        if (cacheError != null && backupError == null)
+            warning += bluetooth != null ? T(" Не удалось открыть кеш профиля.", " Could not open the profile cache.") :
+                T(" Не удалось сохранить кеш профиля.", " Could not save the profile cache.");
+        if (LayoutView.SetContext(ui, device, state, busy, settings.ExternalCollapsed, Status.Text, bluetooth, cached?.State))
             warning += T(" Черновик сброшен. Данные клавиатуры изменились или недоступны.",
                          " Draft cleared. Keyboard settings changed or are unavailable.");
         RenderNavigation();
         UpdateLighting();
         Alert.Text = warning;
-        Alert.ToolTip = problem?.Message ?? backupError?.Message;
+        Alert.ToolTip = problem?.Message ?? backupError?.Message ?? cacheError?.Message;
         Alert.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;
         Empty.Text = busy ? T("Чтение устройства…", "Reading device…") :
             bluetooth != null ? T("Для чтения профиля и макросов используйте USB или приёмник 2,4 ГГц.",
                                   "Use USB or the 2.4 GHz receiver to read the profile and macros.") :
             T("Нет данных", "No data");
-        Empty.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
-        All.IsEnabled = Additional.IsEnabled = ready;
+        Empty.Visibility = profile != null ? Visibility.Collapsed : Visibility.Visible;
+        All.IsEnabled = Additional.IsEnabled = profile != null;
         RenderRows();
     }
 
     private void Filter(object sender, RoutedEventArgs e)
     {
-        if (state == null) return;
+        if (DisplayedProfile == null) return;
         Scroller.ScrollToHome();
         RenderRows();
     }
 
-    private void RenderRows() => Mappings.ItemsSource = state == null ? null :
-        ui.Rows(state, Additional.IsChecked == true).ToArray();
+    private void RenderRows() => Mappings.ItemsSource = DisplayedProfile is { } profile
+        ? ui.Rows(profile, Additional.IsChecked == true).ToArray() : null;
 }
