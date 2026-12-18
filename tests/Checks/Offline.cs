@@ -1,0 +1,125 @@
+using BitDo.Devices;
+using System.Text;
+
+internal static class Offline
+{
+    private static int passed;
+    private static void Check(bool success, string name)
+    {
+        if (!success) throw new Exception(name);
+        Console.WriteLine($"PASS {name}");
+        passed++;
+    }
+
+    private static byte[] Packet(params byte[] data) => [0x54, .. data, .. new byte[32 - data.Length]];
+    private static readonly byte[] Profile = Packet(0x80);
+    private static readonly byte[] Locks = Packet(0x88);
+    private static readonly byte[] Macros = Packet(0x82);
+    private static readonly byte[] Index = Packet(0x81);
+
+    private static async Task Reject<T>(string name, params byte[][] packets) where T : Exception
+    {
+        using var fake = new Reports(packets);
+        try { await Retro108.ReadAsync(fake, default); }
+        catch (T) { Check(true, name); return; }
+        throw new Exception(name);
+    }
+
+    public static async Task RunAsync()
+    {
+        var usb = new HidDevice(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
+        Check(usb.CanRead && usb.UsbRevision == "1.14" && !new HidDevice[]
+        {
+            usb with { Path = usb.Path.Replace("02#", "01#") }, usb with { Vendor = 1 },
+            usb with { Product = 0x520a }, usb with { UsagePage = 1 }, usb with { Usage = 2 },
+            usb with { InputLength = 32 }, usb with { OutputLength = 64 }
+        }.Any(d => d.CanRead), "strict interface allowlist");
+        Check(Enumerable.Range(0, 256).Count(i => Keys108.IsKnown((byte)i)) == 111 &&
+            Keys108.Buttons.Count == 10 && Keys108.Name(233) == "Super A" &&
+            Keys108.Name(241) == "K2" && Keys108.Usage(104) == "F13", "key identifiers");
+
+        byte[][] buttons = Keys108.Buttons.Select(key => Packet(0x83, key)).ToArray();
+        byte[] version = Convert.FromHexString("B1AA5528D702A3016000544C20384269446F00000503312E312E35720000000031");
+        byte[] tail = Convert.FromHexString("B12E312E3000000000000100B60500000000000000000000000000000000000000");
+        byte[] battery = Packet(6, 26, 0, 0xC8, 0x2D, 9, 0x52, 20, 1, 0, 100, 2);
+        using var empty = new Reports([Profile, Locks, Macros, Index, .. buttons, version, tail, battery]);
+        var state = await Retro108.ReadAsync(empty, default);
+        Check(state.Profile == "" && state.Locks == 0 && state.Assignments.Count == 0 &&
+            state.MacroKeys.Count == 0 && empty.Sent.Count == 16, "unconfigured profile and all accessory buttons");
+        Check(state.Firmware == "1.1.5r" && state.BatteryEstimate == 100, "observed USB telemetry");
+        byte[] corrupt = (byte[])version.Clone();
+        corrupt[23] ^= 1;
+        using var bad = new Reports([Profile, Locks, Macros, Index, .. buttons, corrupt, tail]);
+        state = await Retro108.ReadAsync(bad, default);
+        Check(state.Firmware == null && state.BatteryEstimate == null && bad.Sent.Count == 15, "bad checksum stops optional reads");
+
+        var name = Encoding.BigEndianUnicode.GetBytes("Основной");
+        using var mock = new Reports([Packet([0x80, (byte)name.Length, 0, .. name]), Packet(0x88, 5),
+            Packet(0x82, 240), Packet(0x81, 233, 7, 4, 12), Packet(0x83, 233, 7, 0xE0, 6),
+            Packet(0x83, 4, 12, 0xE9), .. buttons.Skip(1), Packet(0x80)]);
+        state = await Retro108.ReadAsync(mock, default);
+        Check(state.Profile == "Основной" && state.Locks == 5 && state.MacroKeys.SequenceEqual(new byte[] {240})
+            && state.Assignments[0].Hex == "07 E0 06 00 00" && state.Assignments[1].Value == 0xE9,
+            "profile, locks, macro list, shortcut and media key");
+        Check(mock.Sent.Take(6).SequenceEqual(new[] {"528000", "528800", "528200", "528100", "5283E9", "528304"}),
+            "only confirmed read requests");
+
+        byte[] list = Packet(0x82), mapped = Packet(0x81);
+        for (byte i = 0; i < 7; i++) list[2 + 4*i] = (byte)(4 + i);
+        list[30] = 1;
+        for (byte i = 0; i < 15; i++) { mapped[2 + 2*i] = (byte)(4+i); mapped[3 + 2*i] = 7; }
+        mapped[32] = 1;
+        using var multi = new Reports([Packet(0x80, 2, 0, 65, 0), Locks, list, Packet(0x82, 11),
+            mapped, Packet(0x81, 19, 7), .. Enumerable.Range(4, 16).Select(k => Packet(0x83, (byte)k, 7, 0, 104)),
+            .. buttons, version, tail, Packet(6)]);
+        state = await Retro108.ReadAsync(multi, default);
+        Check(state.Profile == "A" && state.MacroKeys.Count == 8 && state.Assignments.Count == 16 &&
+            multi.Sent.Count == 32 && state.BatteryEstimate == null, "continuation reports and legacy name");
+
+        await Reject<InvalidDataException>("short frame", [0x54, 0x80]);
+        await Reject<InvalidDataException>("wrong report", new byte[33]);
+        await Reject<InvalidDataException>("unrelated reply", Locks);
+        await Reject<InvalidDataException>("odd name size", Packet(0x80, 3));
+        await Reject<InvalidDataException>("unknown ID", Profile, Locks, Macros, Packet(0x81, 255, 7));
+        await Reject<InvalidDataException>("duplicate ID", Profile, Locks, Macros, Packet(0x81, 4, 7, 4, 7));
+        await Reject<InvalidDataException>("wrong key", Profile, Locks, Macros, Packet(0x81, 4, 7), Packet(0x83, 5, 7));
+        await Reject<InvalidDataException>("wrong type", Profile, Locks, Macros, Packet(0x81, 4, 7), Packet(0x83, 4, 1));
+        await Reject<IOException>("disconnect mid-read", Profile, Locks, Macros, Packet(0x81, 4, 7));
+        await Reject<TimeoutException>("missing response", Profile, []);
+        using var cancelled = new Reports(Profile);
+        try { await Retro108.ReadAsync(cancelled, new CancellationToken(true)); throw new Exception("cancel"); }
+        catch (OperationCanceledException) { Check(cancelled.Sent.Count == 0, "cancel before send"); }
+        Console.WriteLine($"{passed} checks passed");
+    }
+
+    private sealed class Reports(params byte[][] packets) : MemoryStream
+    {
+        private int index;
+        public List<string> Sent { get; } = [];
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> packet, CancellationToken token = default)
+        {
+            var bytes = packet.Span;
+            if (bytes.SequenceEqual(Convert.FromHexString("B2AA5503FC016060" + new string('0', 50))))
+            {
+                Sent.Add("version");
+                return ValueTask.CompletedTask;
+            }
+            if (bytes.Length != 33 || bytes[0] != 0x52 || bytes[3..].ContainsAnyExcept((byte)0) ||
+                bytes[1] is not (0x06 or 0x80 or 0x81 or 0x82 or 0x83 or 0x88) ||
+                (bytes[1] == 0x83 ? !Keys108.IsKnown(bytes[2]) : bytes[2] != 0))
+                throw new Exception("Unsafe request");
+            Sent.Add(Convert.ToHexString(bytes[..3]));
+            return ValueTask.CompletedTask;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (index >= packets.Length) throw new IOException("Unplugged");
+            var frame = packets[index++];
+            if (frame.Length == 0) await Task.Delay(Timeout.Infinite, token);
+            frame.CopyTo(buffer);
+            return frame.Length;
+        }
+    }
+}

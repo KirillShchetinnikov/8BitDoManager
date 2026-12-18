@@ -1,0 +1,19 @@
+using BitDo.Devices;
+
+if (args is ["--discover"] or ["--read"])
+{
+    foreach (var device in WindowsHid.Discover())
+    {
+        Console.WriteLine($"{device.Model} REV={device.Revision:X4} usage={device.UsagePage:X4}/{device.Usage:X4} IN={device.InputLength} OUT={device.OutputLength} supported={device.CanRead}");
+        if (device.CanRead && args is ["--read"])
+        {
+            var state = await WindowsHid.ReadAsync(device, CancellationToken.None);
+            Console.WriteLine($"Firmware={state.Firmware ?? "?"}, battery estimate={state.BatteryEstimate?.ToString() ?? "?"}");
+            Console.WriteLine($"Profile length={state.Profile.Length}, locks={state.Locks:X2}, mappings={state.Assignments.Count}, macros={state.MacroKeys.Count}");
+            foreach (var a in state.Assignments) Console.WriteLine($"{Keys108.Name(a.Key)} {a.Hex}");
+        }
+    }
+    return;
+}
+
+await Offline.RunAsync();
