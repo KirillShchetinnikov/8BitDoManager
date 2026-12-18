@@ -57,7 +57,7 @@ internal sealed class Presentation(bool english)
         }
     }
 
-    private string Describe(Assignment? assignment)
+    internal string Describe(Assignment? assignment)
     {
         if (assignment == null || assignment.Value == 0 && assignment.Type is 0 or 7)
             return T("Не назначено", "Unassigned");

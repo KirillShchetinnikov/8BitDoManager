@@ -5,6 +5,9 @@
 **/obj/
 artifacts/
 *.user
+Backups/
+*.8bd.json
+8BitDoManager.settings.json
 
 # Заводские образы остаются локальными
 /*.dat

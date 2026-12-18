@@ -7,7 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     public static int Main(string[] args)
@@ -18,7 +18,11 @@ internal static class Program
             try
             {
                 if (args is ["--preview", var folder]) await PreviewAsync(folder);
-                else await OfflineAsync();
+                else
+                {
+                    await OfflineAsync();
+                    await BackupsAsync(args is ["--backup-preview", var location] ? location : null);
+                }
                 app.Shutdown(0);
             }
             catch (Exception ex)

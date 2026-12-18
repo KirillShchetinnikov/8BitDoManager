@@ -23,17 +23,23 @@ public partial class MainWindow : Window
     private bool busy;
     private bool pending;
     private bool saveFailed;
+    private readonly BackupHistory? history;
+    private Backup? current;
+    private Exception? backupError;
 
-    public MainWindow() : this(Preferences.Load(), WindowsHid.Discover, WindowsHid.ReadAsync) { }
+    public MainWindow() : this(Preferences.Load(), WindowsHid.Discover, WindowsHid.ReadAsync,
+        new BackupHistory(Path.Combine(AppContext.BaseDirectory, "Backups"))) { }
 
     internal MainWindow(Preferences preferences, Func<IReadOnlyList<HidDevice>> discover,
-        Func<HidDevice, CancellationToken, Task<KeyboardState>> read)
+        Func<HidDevice, CancellationToken, Task<KeyboardState>> read, BackupHistory? history = null)
     {
         this.discover = discover;
         this.read = read;
+        this.history = history;
         settings = preferences;
         ui = new Presentation(settings.English);
         InitializeComponent();
+        Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         ApplyTheme();
         Render();
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(OnDeviceChange);
@@ -57,17 +63,29 @@ public partial class MainWindow : Window
 
     private async void Refresh(object sender, RoutedEventArgs e) => await LoadAsync(true);
 
-    internal async Task LoadAsync(bool force)
+    private async void ToggleBackups(object sender, RoutedEventArgs e)
+    {
+        bool show = Backups.Visibility != Visibility.Visible;
+        DevicePanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        Backups.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Render();
+        if (show && history != null) await Backups.ReloadAsync(history, lifetime.Token);
+    }
+
+    internal async Task LoadAsync(bool force, bool manual = false)
     {
         if (busy) { pending = true; return; }
         if (lifetime.IsCancellationRequested) return;
         busy = true;
         var token = lifetime.Token;
+        string? saved = null;
         try
         {
             if (force)
             {
                 problem = null;
+                backupError = null;
+                current = null;
                 state = null;
                 Render();
             }
@@ -77,16 +95,32 @@ public partial class MainWindow : Window
             devices = found;
             device = found.FirstOrDefault();
             state = null;
+            current = null;
             problem = null;
+            backupError = null;
             Render();
             if (device?.CanRead == true)
+            {
                 state = await Task.Run(() => read(device, token), token);
+                token.ThrowIfCancellationRequested();
+                current = Backup.Capture(device, state, DateTimeOffset.UtcNow, automatic: !manual);
+                if (history != null)
+                {
+                    try { saved = await Task.Run(() => history.AddAsync(current, token), token); }
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        // Archive errors should not hide a successful USB reading.
+                        backupError = ex;
+                    }
+                }
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException
             or System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException)
         {
             state = null;
+            current = null;
             problem = ex;
         }
         finally
@@ -98,6 +132,8 @@ public partial class MainWindow : Window
                 if (pending) { pending = false; debounce.Start(); }
             }
         }
+        if (!token.IsCancellationRequested && history != null && Backups.Visibility == Visibility.Visible)
+            await Backups.ReloadAsync(history, token, manual ? saved : null);
     }
 
     private void ChangeTheme(object sender, RoutedEventArgs e)
@@ -147,6 +183,9 @@ public partial class MainWindow : Window
     private void Render()
     {
         ReadOnlyLabel.Text = T("Только чтение", "Read only");
+        BackupsButton.Content = Backups.Visibility == Visibility.Visible ? T("Устройство", "Device") : T("Копии", "Backups");
+        BackupsButton.IsEnabled = history != null;
+        Backups.SetContext(ui, current, busy);
         LanguageButton.Content = settings.English ? "RU" : "EN";
         LanguageButton.ToolTip = settings.English ? "Русский" : "English";
         ThemeButton.Content = settings.Dark ? "\uE706" : "\uE708";
@@ -207,8 +246,11 @@ public partial class MainWindow : Window
             _ => null
         };
         if (saveFailed) warning += T(" Не удалось сохранить настройки окна.", " Window preferences could not be saved.");
+        if (backupError != null)
+            warning += T(" Копия не сохранена. Проверьте папку Backups и права на запись.",
+                         " Backup failed. Check the Backups folder and write permissions.");
         Alert.Text = warning;
-        Alert.ToolTip = problem?.Message;
+        Alert.ToolTip = problem?.Message ?? backupError?.Message;
         Alert.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;
         Empty.Text = busy ? T("Читаем настройки…", "Reading settings…") : T("Нет данных", "No data");
         Empty.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;

@@ -1,6 +1,7 @@
 <Window x:Class="BitDo.Manager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:BitDo.Manager"
         Title="8BitDo Manager" Width="1024" Height="820" MinWidth="820" MinHeight="620"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Page}"
         Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="15"
@@ -73,6 +74,40 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb MinHeight="24" Cursor="Hand">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="Transparent">
+                                                <Border x:Name="Grip" Margin="4,2" CornerRadius="4"
+                                                        Background="{DynamicResource Muted}" Opacity=".45"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Grip" Property="Opacity" Value=".9"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <DockPanel Background="{DynamicResource Page}">
         <Border DockPanel.Dock="Top" Background="{DynamicResource Card}" Padding="26,13"
@@ -87,7 +122,8 @@
                 </Border>
                 <TextBlock Text="8BitDo Manager" FontSize="21" FontWeight="SemiBold" Margin="12,0,0,0"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <TextBlock x:Name="ReadOnlyLabel" Style="{StaticResource Hint}" Margin="0,0,12,0"/>
+                    <TextBlock x:Name="ReadOnlyLabel" Style="{StaticResource Hint}" Margin="0,0,4,0"/>
+                    <Button x:Name="BackupsButton" Click="ToggleBackups" MinWidth="94"/>
                     <Button x:Name="LanguageButton" Click="ChangeLanguage" MinWidth="48"/>
                     <Button x:Name="ThemeButton" Click="ChangeTheme" FontSize="18" FontFamily="Segoe MDL2 Assets" Width="48"/>
                     <Button x:Name="RefreshButton" Click="Refresh" Background="{DynamicResource Accent}"
@@ -101,16 +137,17 @@
                 <Grid/>
             </DockPanel>
         </Border>
+        <TextBlock x:Name="Alert" DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"
+                   Margin="26,14,26,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <Grid Margin="26,20,26,22">
+          <local:BackupsView x:Name="Backups" Visibility="Collapsed"/>
+          <Grid x:Name="DevicePanel">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <TextBlock x:Name="Alert" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"
-                       Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
-            <Border Grid.Row="1" Style="{StaticResource Panel}" Padding="24,18">
+            <Border Grid.Row="0" Style="{StaticResource Panel}" Padding="24,18">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
@@ -131,7 +168,7 @@
                     </Viewbox>
                 </Grid>
             </Border>
-            <Grid Grid.Row="2" Margin="0,14">
+            <Grid Grid.Row="1" Margin="0,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/>
                 </Grid.ColumnDefinitions>
@@ -154,7 +191,7 @@
                     </StackPanel>
                 </Border>
             </Grid>
-            <Border Grid.Row="3" Style="{StaticResource Panel}" Padding="0,0,0,9">
+            <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="0,0,0,9">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="20,12,16,12">
                         <TextBlock x:Name="MappingLabel" FontSize="21" FontWeight="SemiBold"/>
@@ -172,42 +209,7 @@
                     <Grid>
                         <TextBlock x:Name="Empty" HorizontalAlignment="Center" Style="{StaticResource Hint}"/>
                         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ScrollViewer.Resources>
-                                <Style TargetType="ScrollBar">
-                                    <Setter Property="Width" Value="16"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ScrollBar">
-                                                <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
-                                                    <Track.DecreaseRepeatButton>
-                                                        <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
-                                                    </Track.DecreaseRepeatButton>
-                                                    <Track.Thumb>
-                                                        <Thumb MinHeight="24" Cursor="Hand">
-                                                            <Thumb.Template>
-                                                                <ControlTemplate TargetType="Thumb">
-                                                                    <Border Background="Transparent">
-                                                                        <Border x:Name="Grip" Margin="4,2" CornerRadius="4"
-                                                                                Background="{DynamicResource Muted}" Opacity=".45"/>
-                                                                    </Border>
-                                                                    <ControlTemplate.Triggers>
-                                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                                            <Setter TargetName="Grip" Property="Opacity" Value=".9"/>
-                                                                        </Trigger>
-                                                                    </ControlTemplate.Triggers>
-                                                                </ControlTemplate>
-                                                            </Thumb.Template>
-                                                        </Thumb>
-                                                    </Track.Thumb>
-                                                    <Track.IncreaseRepeatButton>
-                                                        <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
-                                                    </Track.IncreaseRepeatButton>
-                                                </Track>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ScrollViewer.Resources>
+
                             <ItemsControl x:Name="Mappings">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -228,6 +230,7 @@
                     </Grid>
                 </DockPanel>
             </Border>
+          </Grid>
         </Grid>
     </DockPanel>
 </Window>
