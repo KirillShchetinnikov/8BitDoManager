@@ -45,6 +45,11 @@ internal static partial class Program
             view.Choices.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         }
+        string? SuperAHint()
+        {
+            var panel = (DockPanel)((Border)window.DraftItems.Children[view.Changes.Keys.ToList().IndexOf(Keys108.SuperA)]).Child;
+            return (string?)((Button)panel.Children[1]).ToolTip;
+        }
         await window.LoadAsync(true);
         var artwork = window.Keyboard.Source;
         Verify(artwork is DrawingImage { IsFrozen: true } && !window.Keyboard.IsHitTestVisible &&
@@ -65,16 +70,31 @@ internal static partial class Program
             "simulated W and keypad Enter do not change selection");
         lighting.Show(0x11, 1, 0x57);
         Verify(!view.Keys[26].Held && view.Keys[88].Held, "key release after auto repeat");
+        lighting.Show(0x1C, 0, 0x0D);
+        lighting.Show(0x1D, 2, 0xA3);
+        foreach (ushort scan in new ushort[] { 0x48, 0x50, 0x4B, 0x4D })
+        {
+            lighting.Show(scan, 2, 0);
+            lighting.Show(scan, 0, 0);
+        }
+        Verify(new[] { 40, 88, 228, 82, 81, 80, 79, 96, 90, 92, 94 }.All(id => view.Keys[id].Held) &&
+            !view.Keys[224].Held, "simulated Enter pair, right Ctrl, arrows and numeric keypad");
         lighting.Disable();
         Verify(view.Keys.Values.All(k => !k.Held) && KeyLighting.Usage(0x1D, 2, 0) == 228 &&
             KeyLighting.Usage(0x48, 0, 0) == 96 && KeyLighting.Usage(0x48, 2, 0) == 82 &&
             KeyLighting.Usage(0xFF, 0, 0) == 0, "focus loss clears keys and extended codes stay distinct");
+        Pick(233, "F13");
+        Verify(view.SuperA is { HasChange: true, Before: null } trial && trial.Device == device &&
+            trial.Expected.Assignments.SequenceEqual([new Assignment(233, 7, 0x6800)]) &&
+            SuperAHint() == "Super A · Не назначено → F13", "Russian Super A preview starts from an empty button");
         Pick(233, "Ctrl+C");
         Pick(232, "Ctrl+V");
         Pick(240, "F13");
         Click(view.Keys[233]);
         Verify(view.Changes.Count == 3 && view.Actual.Text == "Не назначено" && view.Shortcut.Text == "Ctrl+C" &&
             window.DraftItems.Children.Count == 3 && state.Assignments.Count == 0 && reads == 1, "preview never writes or rereads");
+        Verify(view.SuperA!.Expected.Assignments.SequenceEqual([new Assignment(233, 7, 0x06E0)]),
+            "Super B and K1 drafts stay outside the Super A plan");
         await Shot("dark");
         var key = view.Keys[233];
         var surface = (FrameworkElement)window.Content;
@@ -109,7 +129,7 @@ internal static partial class Program
         await Shot("device", 800, 570);
         Click(window.KeyboardButton);
         Click(view.Undo);
-        Verify(view.Changes.Count == 2 && !view.Changes.ContainsKey(233) && view.Actual.Text == "Unassigned",
+        Verify(view.Changes.Count == 2 && view.SuperA == null && !view.Changes.ContainsKey(233) && view.Actual.Text == "Unassigned",
             "language, navigation and selective undo");
         Click(view.Fold);
         await window.LoadAsync(true);
@@ -126,10 +146,22 @@ internal static partial class Program
         Verify(!view.Choose.IsEnabled, "fixed control cannot be remapped");
         Pick(4, "Ctrl+X");
         await Shot("assignments", 1040, 685);
+        int beforePreview = reads;
+        Pick(233, "F13");
+        var plan = view.SuperA!;
+        Verify(plan.Before == new Assignment(233, 7, 0x06E0) && plan.Expected.Profile == "Work" &&
+            plan.Expected.Locks == 5 && plan.Expected.Assignments.SequenceEqual(
+                [new Assignment(233, 7, 0x6800), new Assignment(4, 12, 0xCD)]) &&
+            SuperAHint() == "Super A · L Ctrl + C → F13" && state.Assignments[0] == plan.Before &&
+            state.Responses.SequenceEqual(Sample(true).Responses), "English preview preserves ordinary A, locks, name and reports");
+        Pick(233, "Ctrl+C");
+        Verify(view.SuperA == null && view.Changes.Keys.SequenceEqual(new byte[] { 4 }) &&
+            !view.Undo.IsEnabled && reads == beforePreview, "selecting the original Super A action removes only its difference");
+        Pick(233, "F13");
         devices = [];
         await window.LoadAsync(false);
         Verify(window.Keyboard.Opacity < 1, "disconnected illustration is dimmed");
-        Verify(!view.Choose.IsEnabled && view.Changes.Count == 0 && view.Actual.Text == "No data" &&
+        Verify(!view.Choose.IsEnabled && view.Changes.Count == 0 && view.SuperA == null && view.Actual.Text == "No data" &&
             !view.Keys[233].ToolTip.ToString()!.Contains("Ctrl"), "unplug clears mappings and draft");
         window.Close();
     }

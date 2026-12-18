@@ -15,9 +15,10 @@ public partial class KeyboardView : UserControl
     private Presentation ui = new(false);
     private KeyboardState? state;
     private bool bluetooth;
-    private int selected = 233;
+    private int selected = Keys108.SuperA;
     internal IReadOnlyDictionary<int, KeyButton> Keys => keys;
     internal IReadOnlyDictionary<byte, DraftAction> Changes => draft.Changes;
+    internal SuperAPlan? SuperA => state == null ? null : draft.SuperA;
     internal int Selected => selected;
     internal event Action? Changed;
 

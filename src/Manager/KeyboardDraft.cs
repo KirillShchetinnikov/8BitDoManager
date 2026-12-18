@@ -27,6 +27,10 @@ internal sealed class KeyboardDraft
     private readonly Dictionary<byte, DraftAction> changes = [];
     internal IReadOnlyDictionary<byte, DraftAction> Changes => changes;
 
+    internal SuperAPlan? SuperA => device != null && original != null &&
+        changes.TryGetValue(Keys108.SuperA, out var action)
+        ? new(device, original, action.Usage) : null;
+
     // Keep edits across a refresh of the same settings, including a change in battery level.
     internal bool Update(HidDevice? source, KeyboardState? state)
     {

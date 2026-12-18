@@ -2,7 +2,8 @@ namespace BitDo.Devices;
 
 public static class Keys108
 {
-    private static readonly byte[] Extra = [233, 232, 240, 241, 238, 239, 236, 237, 234, 235];
+    public const byte SuperA = 0xE9;
+    private static readonly byte[] Extra = [SuperA, 232, 240, 241, 238, 239, 236, 237, 234, 235];
     public static IReadOnlyList<byte> Buttons { get; } = Array.AsReadOnly(Extra);
 
     // Standard keyboard usages except non-US #, Num Lock and Right Win.
