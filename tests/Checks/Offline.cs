@@ -34,6 +34,36 @@ internal static partial class Offline
             usb with { Product = 0x520a }, usb with { UsagePage = 1 }, usb with { Usage = 2 },
             usb with { InputLength = 32 }, usb with { OutputLength = 64 }
         }.Any(d => d.CanRead), "strict interface allowlist");
+        var bluetooth = new HidDevice(
+            @"\\?\HID#{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&022dc8_PID&5209_REV&0114_1020304050AB&Col08#test",
+            0x2dc8, 0x5209, 0x114, 0xff01, 1, 0, 0);
+        var input = bluetooth with { UsagePage = 1, Usage = 6, Path = bluetooth.Path.Replace("Col08", "Col01") };
+        var receiver = usb with { Product = 0x520a };
+        Check(bluetooth.IsBluetooth && !bluetooth.CanRead && !bluetooth.IsUsb && !input.IsBluetooth &&
+            bluetooth.BluetoothAddress == 0x1020304050AB && bluetooth.MatchesKeyboard(input.Path.ToUpperInvariant()) &&
+            !bluetooth.MatchesKeyboard(input.Path.Replace("50AB", "50AC")) && !bluetooth.MatchesKeyboard(usb.Path) &&
+            !usb.MatchesKeyboard(input.Path), "Bluetooth service and keyboard collections match one address");
+        Check(!new HidDevice[]
+        {
+            bluetooth with { Path = bluetooth.Path.Replace("1020304050AB", "1020304050AZ") },
+            bluetooth with { Path = bluetooth.Path.Replace("5209", "520A") },
+            bluetooth with { Product = 0x520a }, bluetooth with { Vendor = 1 }, bluetooth with { Usage = 2 },
+            bluetooth with { OutputLength = 33 }, bluetooth with { Path = usb.Path }
+        }.Any(d => d.IsBluetooth), "only the Retro 108 Bluetooth service can trigger GATT reads");
+        Check(WindowsHid.OrderDevices([input, receiver, bluetooth]).First() == bluetooth &&
+            WindowsHid.OrderDevices([input, bluetooth, usb, receiver]).First() == usb, "USB profile before Bluetooth before detection");
+        Check(BluetoothReader.Parse(bluetooth, [2, 0xC8, 0x2D, 9, 0x52, 0x14, 1], "1.1.5r"u8, [100]) ==
+            new BluetoothInfo("1.1.5r", 100), "observed Bluetooth GATT values");
+        Check(BluetoothReader.Parse(bluetooth, [2, 0xC8, 0x2D, 9, 0x52, 0x14, 1], [], [0]) ==
+            new BluetoothInfo(null, 0) &&
+            BluetoothReader.Parse(bluetooth, [2, 0xC8, 0x2D, 9, 0x52, 0x14, 1], "bad\n"u8, [101]) ==
+            new BluetoothInfo(null, null), "missing or invalid Bluetooth data is not a zero battery");
+        try { BluetoothReader.Parse(bluetooth, [2, 0xC8, 0x2D, 10, 0x52, 0x14, 1], [], []); throw new Exception("wrong PnP ID"); }
+        catch (InvalidDataException) { Check(true, "reject a different Bluetooth product"); }
+        try { await WindowsHid.ReadAsync(bluetooth, default); throw new Exception("USB on BLE"); }
+        catch (NotSupportedException) { Check(true, "no USB commands on Bluetooth"); }
+        try { await BluetoothReader.ReadAsync(usb, default); throw new Exception("BLE on USB"); }
+        catch (NotSupportedException) { Check(true, "no GATT calls on USB"); }
         Check(Enumerable.Range(0, 256).Count(i => Keys108.IsKnown((byte)i)) == 111 &&
             Keys108.Buttons.Count == 10 && Keys108.Name(233) == "Super A" &&
             Keys108.Name(241) == "K2" && Keys108.Usage(104) == "F13", "key identifiers");

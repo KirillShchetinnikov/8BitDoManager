@@ -4,7 +4,12 @@ if (args is ["--discover"] or ["--read"])
 {
     foreach (var device in WindowsHid.Discover())
     {
-        Console.WriteLine($"{device.Model} REV={device.Revision:X4} usage={device.UsagePage:X4}/{device.Usage:X4} IN={device.InputLength} OUT={device.OutputLength} supported={device.CanRead}");
+        Console.WriteLine($"{device.Model} REV={device.Revision:X4} usage={device.UsagePage:X4}/{device.Usage:X4} IN={device.InputLength} OUT={device.OutputLength} profile={device.CanRead} bluetoothInfo={device.IsBluetooth}");
+        if (device.IsBluetooth && args is ["--read"])
+        {
+            var info = await BluetoothReader.ReadAsync(device, CancellationToken.None);
+            Console.WriteLine($"Bluetooth firmware={info.Firmware ?? "?"}, battery={info.BatteryLevel?.ToString() ?? "?"}%");
+        }
         if (device.CanRead && args is ["--read"])
         {
             var state = await WindowsHid.ReadAsync(device, CancellationToken.None);

@@ -34,9 +34,12 @@ public static class WindowsHid
             var device = Describe(path, handle);
             if (device != null) devices.Add(device);
         }
-        return devices.OrderByDescending(d => d.CanRead)
-            .ThenBy(d => d.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+        return OrderDevices(devices);
     }
+
+    internal static HidDevice[] OrderDevices(IEnumerable<HidDevice> devices) =>
+        devices.OrderByDescending(d => d.CanRead).ThenByDescending(d => d.IsBluetooth)
+            .ThenBy(d => d.Path, StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static HidDevice? Describe(string path, SafeFileHandle handle)
     {
