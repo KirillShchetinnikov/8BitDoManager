@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="src/Devices/Devices.csproj" />
+  <Project Path="src/Manager/Manager.csproj" />
   <Project Path="tests/Checks/Checks.csproj" />
+  <Project Path="tests/WindowChecks/WindowChecks.csproj" />
 </Solution>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>8BitDoManager</AssemblyName>
+    <RootNamespace>BitDo.Manager</RootNamespace>
+    <Product>8BitDo Manager</Product>
+    <ApplicationIcon>Logo.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Devices/Devices.csproj" />
+    <InternalsVisibleTo Include="WindowChecks" />
+  </ItemGroup>
+</Project>
