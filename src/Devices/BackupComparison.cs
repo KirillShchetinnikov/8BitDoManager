@@ -3,7 +3,10 @@ namespace BitDo.Devices;
 public enum Compatibility { Match, Offline, DeviceMismatch, MissingFirmware, FirmwareMismatch }
 public enum Field { Profile, Lock, Assignment, Macros }
 public readonly record struct Change(Field Field, byte Id = 0);
-public sealed record ProfilePreview(string Profile, byte Locks, IReadOnlyList<Assignment> Assignments);
+public sealed record ProfilePreview(string Profile, byte Locks, IReadOnlyList<Assignment> Assignments)
+{
+    public IReadOnlyList<byte> MacroKeys { get; init; } = [];
+}
 
 public sealed class BackupComparison
 {

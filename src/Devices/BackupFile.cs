@@ -1,7 +1,4 @@
-using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace BitDo.Devices;
 
@@ -22,22 +19,7 @@ public sealed record Backup(DateTimeOffset CapturedAt, bool Automatic, BackupDev
 
 public static class BackupFile
 {
-    private const int Version = 1;
-    private const int MaxBytes = 128 * 1024;
-    private sealed record Document(int Format, Backup Data, string Sha256);
-
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
-        AllowDuplicateProperties = false,
-        MaxDepth = 10
-    };
-
-    internal static string Digest(Backup backup) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(backup)));
+    internal static string Digest(Backup backup) => CheckedJson.Digest(backup);
 
     internal static async Task<Backup> OpenVerifiedAsync(string path, Backup expected, CancellationToken token = default)
     {
@@ -49,20 +31,9 @@ public static class BackupFile
 
     public static async Task<Backup> OpenAsync(string path, CancellationToken token = default)
     {
-        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
-        if (file.Length is <= 0 or > MaxBytes) throw new InvalidDataException("Size");
-        byte[] bytes = new byte[file.Length];
-        await file.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
-        try
-        {
-            var document = JsonSerializer.Deserialize<Document>(bytes, Options) ?? throw new InvalidDataException("JSON");
-            if (document.Format != Version) throw new InvalidDataException("Format");
-            if (!string.Equals(document.Sha256, Digest(document.Data), StringComparison.Ordinal))
-                throw new InvalidDataException("SHA-256");
-            await ValidateAsync(document.Data, token).ConfigureAwait(false);
-            return document.Data;
-        }
-        catch (JsonException ex) { throw new InvalidDataException("JSON", ex); }
+        var backup = await CheckedJson.OpenAsync<Backup>(path, token).ConfigureAwait(false);
+        await ValidateAsync(backup, token).ConfigureAwait(false);
+        return backup;
     }
 
     public static Task SaveAsync(string path, Backup backup, CancellationToken token = default) =>
@@ -71,30 +42,11 @@ public static class BackupFile
     internal static async Task SaveAsync(string path, Backup backup, CancellationToken token, bool overwrite)
     {
         await ValidateAsync(backup, token).ConfigureAwait(false);
-        var document = new Document(Version, backup, Digest(backup));
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document, Options);
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("Size");
-        await WriteAtomicAsync(path, bytes, token, overwrite).ConfigureAwait(false);
+        await CheckedJson.SaveAsync(path, backup, token, overwrite).ConfigureAwait(false);
     }
 
-    // Both the checkpoint and its recovery receipt must be complete before they become visible.
-    // Only the rolling profile cache can replace a file.
-    internal static async Task WriteAtomicAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token,
-        bool overwrite = false)
-    {
-        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
-            {
-                await file.WriteAsync(bytes, token).ConfigureAwait(false);
-                file.Flush(flushToDisk: true);
-            }
-            token.ThrowIfCancellationRequested();
-            File.Move(temp, path, overwrite);
-        }
-        finally { File.Delete(temp); }
-    }
+    internal static Task WriteAtomicAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token) =>
+        CheckedJson.WriteAtomicAsync(path, bytes, token);
 
     internal static async Task ValidateAsync(Backup backup, CancellationToken token)
     {

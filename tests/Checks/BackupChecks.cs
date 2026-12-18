@@ -26,6 +26,7 @@ internal static partial class Offline
                 loaded.State.Responses.SequenceEqual(empty.Responses) && !original.Contains("vid_2dc8"),
                 "round trip includes device and all packets but no Windows path");
             await CheckHistoryAsync(folder.FullName, snapshot, populated, multi);
+            await CheckLocalProfilesAsync(folder.FullName, snapshot, populated, multi);
 
             foreach (var state in new[] { populated, multi })
             {

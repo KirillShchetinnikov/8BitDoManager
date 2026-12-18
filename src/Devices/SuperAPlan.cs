@@ -24,6 +24,6 @@ public sealed class SuperAPlan
         var mappings = Original.Assignments.ToList();
         if (Before == null) mappings.Add(After);
         else mappings[mappings.IndexOf(Before)] = After;
-        Expected = new(Original.Profile, Original.Locks, mappings.AsReadOnly());
+        Expected = new(Original.Profile, Original.Locks, mappings.AsReadOnly()) { MacroKeys = Original.MacroKeys };
     }
 }
