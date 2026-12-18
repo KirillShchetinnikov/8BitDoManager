@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         settings = preferences;
         ui = new Presentation(settings.English);
         InitializeComponent();
+        Keyboard.Source = KeyboardPreview.Image;
         lighting = new KeyLighting(LayoutView);
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
@@ -197,7 +198,6 @@ public partial class MainWindow : Window
         ColorPair("OnAccent", "#FFF9ED", "#2A1917");
         ColorPair("Tint", "#F5DBD2", "#573331");
         ColorPair("Online", "#347356", "#74D7BA");
-        KeyboardPreview.Draw(Keyboard, settings.Dark);
     }
 
     private string T(string ru, string en) => ui.T(ru, en);

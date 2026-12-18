@@ -9,6 +9,7 @@ internal sealed record KeyCap(int Id, string Legend, double X, double Y,
     double Width = 1, double Height = 1, Face Face = Face.Ivory)
 {
     internal bool Editable => Id is >= 0 and <= 255 && Keys108.IsKnown((byte)Id);
+    internal bool External => Id is >= 234 and <= 241;
     internal string Name => Id <= 255 ? Keys108.Name((byte)Id) : Legend;
 }
 

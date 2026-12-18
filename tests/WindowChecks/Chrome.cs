@@ -50,6 +50,13 @@ internal static partial class Program
                 Hit(window.Root, 2) == 10, "caption and resize borders return native Windows hit codes");
             Verify(Hit(window.MinimizeButton) == 1 && Hit(window.MaximizeButton) == 1 &&
                 Hit(window.CloseButton) == 1, "caption buttons receive pointer input");
+            Click(window.DeviceButton);
+            window.UpdateLayout();
+            Click(window.KeyboardButton);
+            window.UpdateLayout();
+            var key = window.LayoutView.Keys[233];
+            var point = key.TranslatePoint(new Point(key.Width / 2, key.Height / 2), window);
+            Verify(window.InputHitTest(point) == key, "real window hit test after switching back from Device");
             Click(window.MaximizeButton);
             await WaitFor(() => window.WindowState == WindowState.Maximized);
             var origin = window.Root.PointToScreen(new Point());

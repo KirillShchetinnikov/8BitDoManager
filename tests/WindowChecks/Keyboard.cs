@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 internal static partial class Program
 {
@@ -45,6 +46,12 @@ internal static partial class Program
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         }
         await window.LoadAsync(true);
+        var artwork = window.Keyboard.Source;
+        Verify(artwork is DrawingImage { IsFrozen: true } && !window.Keyboard.IsHitTestVisible &&
+            window.Keyboard.Opacity == 1, "read-only device illustration is a frozen vector drawing");
+        Click(window.DeviceButton);
+        await Shot("device-dark");
+        Click(window.KeyboardButton);
         Verify(view.Visibility == Visibility.Visible && view.Keys.Count == 116 && view.Selected == 233 &&
             view.Actual.Text == "Не назначено" && view.Choose.IsEnabled, "keyboard page with read-only live assignments");
         var lighting = new KeyLighting(view);
@@ -75,12 +82,19 @@ internal static partial class Program
         surface.Arrange(new Rect(0, 0, 1340, 778));
         surface.UpdateLayout();
         var center = key.TranslatePoint(new Point(key.Width / 2, key.Height / 2), surface);
-        // The window remains hidden. InputHitTest skips hidden windows, so check the visual at the hit point.
-        Verify(key.IsEnabled && key.IsHitTestVisible &&
-            System.Windows.Media.VisualTreeHelper.HitTest(surface, center)?.VisualHit == key,
-            "Super A visual hit lands on the button");
+        // The window itself is hidden. Skip collapsed pages, which keep their previous drawing.
+        DependencyObject? hit = null;
+        VisualTreeHelper.HitTest(surface,
+            node => node is UIElement { Visibility: not Visibility.Visible } or UIElement { IsHitTestVisible: false }
+                ? HitTestFilterBehavior.ContinueSkipSelfAndChildren : HitTestFilterBehavior.Continue,
+            result => { hit = result.VisualHit; return HitTestResultBehavior.Stop; }, new PointHitTestParameters(center));
+        Verify(key.IsEnabled && hit == key, "Super A visual hit lands on the button after visiting Device");
         Click(window.ThemeButton);
         await Shot("light");
+        Click(window.DeviceButton);
+        Verify(window.Keyboard.Source == artwork && view.Changes.Count == 3, "device artwork ignores selection, theme and draft");
+        await Shot("device-light");
+        Click(window.KeyboardButton);
         Click(view.Fold);
         Verify(prefs.ExternalCollapsed && !prefs.Dark && view.Modules.Visibility == Visibility.Collapsed &&
             view.Changes.ContainsKey(240), "collapsing K1-K8 preserves edits and saves local preference");
@@ -114,6 +128,7 @@ internal static partial class Program
         await Shot("assignments", 1040, 685);
         devices = [];
         await window.LoadAsync(false);
+        Verify(window.Keyboard.Opacity < 1, "disconnected illustration is dimmed");
         Verify(!view.Choose.IsEnabled && view.Changes.Count == 0 && view.Actual.Text == "No data" &&
             !view.Keys[233].ToolTip.ToString()!.Contains("Ctrl"), "unplug clears mappings and draft");
         window.Close();

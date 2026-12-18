@@ -29,10 +29,8 @@ public partial class KeyboardView : UserControl
         {
             var button = new KeyButton(cap);
             keys.Add(cap.Id, button);
-            var canvas = button.External ? Pads : Board;
+            var canvas = cap.External ? Pads : Board;
             canvas.Children.Add(button);
-            Canvas.SetLeft(button, button.External ? 9 + (int)cap.X / 2 * 250 + cap.X % 2 * 114 : 25.5 + cap.X * 50);
-            Canvas.SetTop(button, button.External ? 3 : cap.Y == 0 ? 71.5 : 83.5 + cap.Y * 50);
             button.Click += (_, _) => SelectKey(cap.Id);
         }
         Actions.Checked += (_, _) => Render();
@@ -95,8 +93,8 @@ public partial class KeyboardView : UserControl
                 state == null ? T("Нет данных", "No data") : value ?? cap.Name;
             string description = $"{cap.Name} · {original}" + (edit == null ? "" : $" → {edit.Shortcut}");
             string? caption = edit?.Shortcut ?? value;
-            if (caption == T("Не назначено", "Unassigned")) caption = button.External ? null : "—";
-            if (!button.External && Actions.IsChecked != true) caption = null;
+            if (caption == T("Не назначено", "Unassigned")) caption = cap.External ? null : "—";
+            if (!cap.External && Actions.IsChecked != true) caption = null;
             button.Update(selected == id, edit != null, caption, description);
             if (selected != id) continue;
 

@@ -76,6 +76,7 @@ internal static partial class Program
         devices = [keyboard with { Product = 0x520A }];
         await window.LoadAsync(false);
         Verify(window.Alert.Visibility == Visibility.Visible && reads == 0, "receiver is detect-only");
+        Verify(window.Keyboard.Visibility == Visibility.Hidden, "other products do not show the USB Retro 108 illustration");
         devices = [keyboard];
         await window.LoadAsync(false);
         Verify(window.Mappings.Items.Count == 10 && window.Profile.Text == "Игры" &&
