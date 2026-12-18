@@ -39,6 +39,14 @@ public static class BackupFile
     private static string Digest(Backup backup) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(backup)));
 
+    internal static async Task<Backup> OpenVerifiedAsync(string path, Backup expected, CancellationToken token = default)
+    {
+        var copy = await OpenAsync(path, token).ConfigureAwait(false);
+        // A different, valid file could pass its own checksum. Include the capture time and raw reports.
+        if (Digest(copy) != Digest(expected)) throw new InvalidDataException("Backup does not match the capture.");
+        return copy;
+    }
+
     public static async Task<Backup> OpenAsync(string path, CancellationToken token = default)
     {
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);

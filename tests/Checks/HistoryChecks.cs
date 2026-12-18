@@ -30,6 +30,21 @@ internal static partial class Offline
             await File.ReadAllTextAsync(reverted!) == "bad data", "damaged copy does not hide others or get overwritten");
         await ExpectAsync<IOException>("unwritable history directory", () => new BackupHistory(manual!).AddAsync(first));
 
+        var checkpoint = await history.SaveCheckpointAsync(snapshot);
+        var repeat = await history.SaveCheckpointAsync(snapshot);
+        Check(checkpoint.Path != firstPath && repeat.Path != checkpoint.Path && File.Exists(repeat.Path) &&
+            checkpoint.Copy.Automatic && checkpoint.Copy.CapturedAt == snapshot.CapturedAt &&
+            !ReferenceEquals(checkpoint.Copy.State, snapshot.State) &&
+            checkpoint.Copy.State.Responses.SequenceEqual(snapshot.State.Responses) &&
+            await history.AddAsync(first) == null, "fresh verified copies bypass only automatic deduplication");
+        await ExpectAsync<InvalidDataException>("reject a valid file from another capture with identical settings",
+            () => BackupFile.OpenVerifiedAsync(checkpoint.Path, discharged));
+        await File.WriteAllTextAsync(checkpoint.Path, "{}");
+        await ExpectAsync<InvalidDataException>("reject a damaged checkpoint",
+            () => BackupFile.OpenVerifiedAsync(checkpoint.Path, first));
+        await ExpectAsync<OperationCanceledException>("cancel before creating a checkpoint",
+            () => history.SaveCheckpointAsync(first, new CancellationToken(true)));
+
         var diff = new BackupComparison(first, first with { State = populated });
         Check(diff.Status == Compatibility.MissingFirmware && diff.HasMacros && !diff.CanPreview &&
             diff.Changes.Count == 6, "profile, two locks, two keys and macro list differ");

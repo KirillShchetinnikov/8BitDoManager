@@ -38,7 +38,6 @@ public sealed class BackupHistory(string directory)
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(Folder);
             if (snapshot.Automatic)
             {
                 foreach (string path in Paths())
@@ -52,11 +51,30 @@ public sealed class BackupHistory(string directory)
                 }
             }
 
-            var name = FormattableString.Invariant($"{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.8bd.json");
-            var destination = Path.Combine(Folder, name);
-            await BackupFile.SaveAsync(destination, snapshot, token).ConfigureAwait(false);
-            return destination;
+            return await SaveNewAsync(snapshot, token).ConfigureAwait(false);
         }
         finally { gate.Release(); }
+    }
+
+    // A previous identical history entry is never a substitute for this capture.
+    internal async Task<(string Path, Backup Copy)> SaveCheckpointAsync(Backup snapshot, CancellationToken token = default)
+    {
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var capture = snapshot with { Automatic = true };
+            string path = await SaveNewAsync(capture, token).ConfigureAwait(false);
+            return (path, await BackupFile.OpenVerifiedAsync(path, capture, token).ConfigureAwait(false));
+        }
+        finally { gate.Release(); }
+    }
+
+    private async Task<string> SaveNewAsync(Backup snapshot, CancellationToken token)
+    {
+        Directory.CreateDirectory(Folder);
+        var name = FormattableString.Invariant($"{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.8bd.json");
+        var destination = Path.Combine(Folder, name);
+        await BackupFile.SaveAsync(destination, snapshot, token).ConfigureAwait(false);
+        return destination;
     }
 }
