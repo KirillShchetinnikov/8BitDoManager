@@ -1,5 +1,16 @@
 using BitDo.Devices;
 
+if (args is ["--super-a-usb" or "--super-a-restore"])
+{
+#if SUPER_A_USB_PROBE
+    Environment.ExitCode = await SuperAConsole.RunAsync(args[0] == "--super-a-restore");
+#else
+    Console.Error.WriteLine("Аппаратная проба отключена в обычной сборке. Для автономной проверки используйте --super-a.");
+    Environment.ExitCode = 2;
+#endif
+    return;
+}
+
 if (args is ["--super-a-plan", var path])
 {
     try { Console.WriteLine(SuperAProtocol.Describe(await BackupFile.OpenAsync(path))); }
@@ -44,4 +55,9 @@ if (args is ["--discover"] or ["--read"])
     return;
 }
 
-await Offline.RunAsync();
+if (args.Length == 0) await Offline.RunAsync();
+else
+{
+    Console.Error.WriteLine("Укажите --super-a или --super-a-plan <файл копии> для автономной проверки.");
+    Environment.ExitCode = 2;
+}

@@ -2,6 +2,11 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(SuperAUsbProbe)' == 'true'">
+    <DefineConstants>$(DefineConstants);SUPER_A_USB_PROBE</DefineConstants>
+    <OutputPath>bin/UsbProbe/$(Configuration)/</OutputPath>
+    <IntermediateOutputPath>obj/UsbProbe/$(Configuration)/</IntermediateOutputPath>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Devices/Devices.csproj" />
   </ItemGroup>

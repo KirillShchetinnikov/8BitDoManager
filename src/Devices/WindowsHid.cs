@@ -61,13 +61,27 @@ public static class WindowsHid
     {
         if (!device.CanRead) throw new NotSupportedException(device.Model);
         token.ThrowIfCancellationRequested();
-        // GENERIC_READ | GENERIC_WRITE is required to send read requests over HID output reports.
-        // Share both directions with Ultimate Software. Revalidate on the actual I/O handle.
-        using var handle = CreateFileW(device.Path, 0xC0000000, 3, 0, 3, 0x40000000, 0);
-        if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
-        if (Describe(device.Path, handle) != device) throw new IOException("HID identity changed.");
-        using var stream = new FileStream(handle, FileAccess.ReadWrite, 1, isAsync: true);
+        using var stream = OpenVerified(device, FileShare.ReadWrite);
         return await Retro108.ReadAsync(stream, token, device.IsReceiver).ConfigureAwait(false);
+    }
+
+    // GENERIC_READ | GENERIC_WRITE is required even for HID queries. Validate the
+    // identity on the actual handle and transfer ownership only to a successful stream.
+    internal static FileStream OpenVerified(HidDevice device, FileShare share)
+    {
+        if (!device.CanRead) throw new NotSupportedException(device.Model);
+        var handle = CreateFileW(device.Path, 0xC0000000, (int)share, 0, 3, 0x40000000, 0);
+        try
+        {
+            if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (Describe(device.Path, handle) != device) throw new IOException("HID identity changed.");
+            return new FileStream(handle, FileAccess.ReadWrite, 1, isAsync: true);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
