@@ -20,6 +20,7 @@ internal static partial class Program
                 if (args is ["--preview", var folder]) await PreviewAsync(folder);
                 else
                 {
+                    LayoutChecks();
                     await OfflineAsync();
                     await BackupsAsync(args is ["--backup-preview", var location] ? location : null);
                 }
