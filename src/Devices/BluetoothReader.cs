@@ -8,7 +8,7 @@ using Windows.Devices.Bluetooth.GenericAttributeProfile;
 namespace BitDo.Devices;
 
 // Separate from KeyboardState: no profile, raw HID responses or backup can be inferred from GATT.
-public enum ChargeState { Unknown, Charging, Discharging, Inactive }
+public enum ChargeState { Unknown, Charging, Discharging, Inactive, Full }
 public sealed record BluetoothInfo(string? Firmware, byte? BatteryLevel, ChargeState Charge = ChargeState.Unknown);
 
 public static class BluetoothReader

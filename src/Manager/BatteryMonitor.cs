@@ -139,9 +139,25 @@ public partial class MainWindow
         }
     }
 
+    // Only observed combinations. The receiver reports its own revision, not keyboard firmware.
+    internal static ChargeState HidCharge(HidDevice? source, string? firmware, byte? percent, byte? flag)
+    {
+        if (source is not { CanRead: true } || percent is not <= 100) return ChargeState.Unknown;
+        if (source.IsReceiver)
+            return source.Revision == 0x108 && flag == 0 ? ChargeState.Discharging : ChargeState.Unknown;
+        if (source.Revision != 0x114 || firmware != "1.1.5r") return ChargeState.Unknown;
+        return flag switch
+        {
+            1 => ChargeState.Charging,
+            2 when percent == 100 => ChargeState.Full,
+            _ => ChargeState.Unknown
+        };
+    }
+
     private void RecordPower(byte? value, ChargeState status, byte? flag = null)
     {
         level = value;
+        if (flag != null && !MultipleKeyboards) status = HidCharge(device, state?.Firmware, value, flag);
         charge = status;
         bool low = !MultipleKeyboards && value is <= 100 &&
             batteryLog?.Add(new(DateTimeOffset.UtcNow, Link, value.Value, status, flag)) == true;
@@ -164,6 +180,7 @@ public partial class MainWindow
         {
             ChargeState.Charging => T("Заряжается", "Charging"),
             ChargeState.Discharging => T("Разряжается", "Discharging"),
+            ChargeState.Full => T("Зарядка завершена", "Fully charged"),
             ChargeState.Inactive => T("Разряд приостановлен", "Discharge inactive"),
             _ => T("Состояние зарядки неизвестно", "Charging state unknown")
         };
@@ -191,7 +208,8 @@ public partial class MainWindow
             string comparison = before >= 0 && BatteryLog.Difference(rows[before], r) is int difference
                 ? $"   Δ HID − BT {difference:+0;-0;0} " + T("п. п.", "pp") : "";
             return $"{r.Time.LocalDateTime:dd.MM.yyyy HH:mm}    {r.Link,-10}   {r.Level,3}%   " +
-                (r.Flag is byte flag ? $"06[12] = {flag:X2}" : r.Charge == ChargeState.Unknown ? "—" : Status(r.Charge)) + comparison;
+                (r.Flag is byte flag ? $"06[12] = {flag:X2}  " : "") +
+                (r.Charge == ChargeState.Unknown ? "—" : Status(r.Charge)) + comparison;
         }));
     }
 }

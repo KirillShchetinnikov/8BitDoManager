@@ -296,6 +296,27 @@ internal static partial class Program
         window.Close();
 
         var receiver = usb with { Product = 0x520a, Revision = 0x108, Path = @"\\?\hid#vid_2dc8&pid_520a&mi_01#test" };
+        Verify(MainWindow.HidCharge(usb, "1.1.5r", 100, 1) == ChargeState.Charging &&
+            MainWindow.HidCharge(usb, "1.1.5r", 100, 2) == ChargeState.Full &&
+            MainWindow.HidCharge(receiver, null, 99, 0) == ChargeState.Discharging, "observed 1.15 charge transitions");
+        Verify(MainWindow.HidCharge(usb, "1.1.5r", 93, 2) == ChargeState.Unknown &&
+            MainWindow.HidCharge(usb, "1.1.5r", null, 1) == ChargeState.Unknown &&
+            MainWindow.HidCharge(usb, "1.1.6r", 100, 1) == ChargeState.Unknown &&
+            MainWindow.HidCharge(receiver, null, 100, 1) == ChargeState.Unknown &&
+            MainWindow.HidCharge(receiver with { Revision = 0x109 }, null, 99, 0) == ChargeState.Unknown,
+            "no extrapolation to unverified flags or firmware");
+        byte flag = 1;
+        var power = new MainWindow(new(), () => [usb], (_, _) => Task.FromResult(Sample(true) with
+        {
+            Firmware = "1.1.5r", BatteryEstimate = 100,
+            Responses = ["54061A00C82D095214010064" + flag.ToString("X2") + new string('0', 40)]
+        }), save: _ => { });
+        await power.LoadAsync(true);
+        Verify(power.PowerTitle.Text.Contains("Заряжается"), "100 percent can still be charging");
+        flag = 2;
+        await power.LoadAsync(true);
+        Verify(power.PowerTitle.Text.Contains("Зарядка завершена"), "charge completion without percentage change");
+        power.Close();
         bool reachable = true;
         var radio = new MainWindow(new(), () => [receiver], (_, _) => reachable
             ? Task.FromResult(Sample(true) with { Firmware = null, BatteryEstimate = 100 })
