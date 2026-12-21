@@ -110,7 +110,7 @@ public partial class MainWindow : Window
         bool canTest = ready && IsActive && Diagnostics.Visibility == Visibility.Visible;
         if (!canTest) testing = false;
         if (!testing) test.Pause();
-        TestToggle.IsEnabled = canTest;
+        TestToggle.IsEnabled = ready;
         bool active = testing || ready && IsActive && LayoutView.Visibility == Visibility.Visible;
         bool background = ready && runActions && !editingActions && !testing;
         InputSource.Foreground = active;

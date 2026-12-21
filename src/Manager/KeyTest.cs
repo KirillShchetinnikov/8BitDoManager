@@ -21,8 +21,7 @@ internal sealed class KeyTest
     {
         Held.Clear();
         released.Clear();
-        previous = Interval = null;
-        Last = "";
+        previous = null;
     }
 
     internal bool Input(int id, ushort scan, ushort flags, ushort vk, double now)
@@ -120,7 +119,10 @@ public partial class MainWindow
         TestHint.Text = testing
             ? T("Действия Manager приостановлены. Системные сочетания работают. Ctrl+Enter завершает тест.",
                 "Manager actions paused. System shortcuts still work. Ctrl+Enter ends the test.")
+            : busy ? T("Чтение устройства…", "Reading device…")
             : !TestToggle.IsEnabled ? T("Подключите одну доступную Retro 108.", "Connect one readable Retro 108.")
+            : !IsActive ? T("Вернитесь в окно и нажмите «Начать тест». Результаты сохранены до сброса или отключения.",
+                "Return to this window and click Start test. Results are kept until reset or disconnect.")
             : T("Нажимайте клавиши по одной или вместе. Видны только события Windows. Fn и Lock могут не передаваться.",
                 "Press keys individually or together. Only Windows events are visible. Fn and Lock may send none.");
         TestSummary.Text = T("Проверено", "Seen") + $"  {test.Seen.Count(i => tiles.ContainsKey(i) && i is not (>= 234 and <= 241))}/108   ·   K {test.Seen.Count(i => i is >= 234 and <= 241)}/8     " +

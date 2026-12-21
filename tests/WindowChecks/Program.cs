@@ -113,7 +113,10 @@ internal static partial class Program
         test.Input(4, 30, 1, 65, 12);
         test.Input(4, 30, 0, 65, 31);
         Verify(test.Bounce[4] == 1 && test.Seen.Count == 2, "possible chatter");
+        var last = test.Last;
         test.Pause();
+        Verify(test.Last == last && test.Interval == 19 && test.Held.Count == 0,
+            "focus loss preserves the last transition and interval");
         test.Input(4, 30, 0, 65, 32);
         Verify(test.Interval == null && test.Held.Count == 1 && test.Bounce[4] == 1, "pause clears timing and held keys");
     }
@@ -162,6 +165,10 @@ internal static partial class Program
         await window.LoadAsync(false);
         Verify(window.Mappings.Items.Count == 10 && window.Profile.Text == "Игры" &&
             window.Macros.Text == "K1" && window.Locks.Text == "Win, Alt+F4", "connect and read summary");
+        window.DiagnosticsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Verify(!window.IsActive && !window.TestHint.Text.Contains("Подключите"),
+            "inactive diagnostics distinguish a connected keyboard from a disconnected one");
+        window.DeviceButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         var rows = window.Mappings.ItemsSource;
         await window.LoadAsync(false);
         Verify(reads == 1 && window.Mappings.ItemsSource == rows, "unchanged keyboard keeps the mapping list");
@@ -219,6 +226,10 @@ internal static partial class Program
         var hwnd = new WindowInteropHelper(window).EnsureHandle();
         await window.LoadAsync(true);
         Verify(window.Backups.CreateButton.IsEnabled && window.Mappings.Items.Count > 0, "USB profile before Bluetooth");
+        window.DiagnosticsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Verify(!window.IsActive && !window.TestHint.Text.Contains("Подключите"),
+            "inactive diagnostics distinguish a connected keyboard from a disconnected one");
+        window.DeviceButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         var rows = window.Mappings.ItemsSource;
         transientDisconnect = true;
         devices = [ble];
