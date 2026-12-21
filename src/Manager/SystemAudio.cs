@@ -13,7 +13,7 @@ internal static class SystemAudio
         {
             var id = typeof(IVolume).GUID;
             var master = (IVolume)endpoint.Activate(ref id, 23, 0);
-            master.SetScalar(Adjust(master.GetScalar(), delta), 0);
+            if (delta != 0) master.SetScalar(Adjust(master.GetScalar(), delta), 0);
             return (int)Math.Round(master.GetScalar() * 100);
         }
         var iid = typeof(ISessionManager).GUID;
@@ -25,7 +25,7 @@ internal static class SystemAudio
             var session = (ISession)sessions.Item(i);
             if (session.Pid() != pid) continue;
             var volume = (ISimpleVolume)session;
-            volume.Set(Adjust(volume.Get(), delta), 0);
+            if (delta != 0) volume.Set(Adjust(volume.Get(), delta), 0);
             level = (int)Math.Round(volume.Get() * 100);
         }
         return level ?? throw new InvalidOperationException("No audio session");

@@ -96,14 +96,17 @@ internal sealed class ActionRunner(Action<string> switchProfile,
         [FieldOffset(0)] internal ushort Key;
         [FieldOffset(2)] internal ushort Scan;
         [FieldOffset(4)] internal uint Flags;
-        [FieldOffset(16)] private nuint alignment;
+        [FieldOffset(16)] internal nint ExtraInfo;
     }
+
+    internal const int VolumeTag = 0x38424456;
 
     private static Input Key(int code, bool up, bool unicode = false) => new()
     {
         Type = 1,
         Data = new()
         {
+            ExtraInfo = !unicode && code is 0xAE or 0xAF ? VolumeTag : 0,
             Key = (ushort)(unicode ? 0 : code), Scan = (ushort)(unicode ? code : 0),
             Flags = (up ? 2u : 0u) | (unicode ? 4u :
                 code is >= 0x21 and <= 0x28 or 0x2D or 0x2E or 0x5B or 0x5C or >= 0xA6 and <= 0xB7 ? 1u : 0u)

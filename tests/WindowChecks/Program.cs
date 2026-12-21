@@ -25,7 +25,8 @@ internal static partial class Program
                     return;
                 }
 #endif
-                if (args is ["--chrome"]) await ChromeAsync();
+                if (args is ["--wheel-usb"]) await WheelProbe.RunAsync();
+                else if (args is ["--chrome"]) await ChromeAsync();
                 else if (args is ["--audio-read"])
                 {
                     Console.WriteLine($"Playback: {SystemAudio.Count(0)}, capture: {SystemAudio.Count(1)}");

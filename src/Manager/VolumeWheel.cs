@@ -46,25 +46,62 @@ internal sealed class VolumeWheel
 
     internal void Stop()
     {
+        generation++;
         turn = null;
+        pendingKey = 0;
         if (hook != 0 && UnhookWindowsHookEx(hook)) hook = 0;
         hide.Stop();
         indicator?.Close();
         indicator = null;
     }
 
+    // Windows translates the 5209 Consumer reports to extended injected keys with
+    // scan 0. Exclude our own SendInput commands even when they have that shape.
+    internal static bool Accept(int flags, int scan, nint extra) =>
+        extra != ActionRunner.VolumeTag && ((flags & 0x10) == 0 || (flags & ~0x20) == 0x11 && scan == 0);
+
+    internal event Action<uint, bool>? Pulse;
+    private const int PairWindowMs = 32;
+    private int generation;
+    private int pendingKey, pendingModifiers;
+    private uint pendingTime;
+
+    internal bool IsSecondPulse(int key, int flags, int modifiers, uint time)
+    {
+        // At the tested wheel level each detent generates two down/up sequences
+        // a few ms apart. Consume only the second pulse, not a stream of fast turns.
+        bool paired = (flags & 0x10) != 0 && key == pendingKey && modifiers == pendingModifiers &&
+            unchecked(time - pendingTime) <= PairWindowMs;
+        pendingKey = paired || (flags & 0x10) == 0 ? 0 : key;
+        pendingTime = time;
+        pendingModifiers = modifiers;
+        Pulse?.Invoke(time, paired);
+        return paired;
+    }
+
     private nint Receive(int code, nint message, nint data)
     {
         if (code == 0 && turn is { } action && Marshal.ReadInt32(data) is 0xAE or 0xAF &&
-            (Marshal.ReadInt32(data, 8) & 0x10) == 0 && message is 0x100 or 0x104)
+            message is 0x100 or 0x104 &&
+            Accept(Marshal.ReadInt32(data, 8), Marshal.ReadInt32(data, 4), Marshal.ReadIntPtr(data, 16)))
         {
             int modifiers = (GetAsyncKeyState(17) < 0 ? 1 : 0) | (GetAsyncKeyState(16) < 0 ? 2 : 0) |
                 (GetAsyncKeyState(18) < 0 ? 4 : 0);
-            var (target, delta) = options.Resolve(modifiers, Marshal.ReadInt32(data) == 0xAF);
+            int key = Marshal.ReadInt32(data);
+            bool second = IsSecondPulse(key, Marshal.ReadInt32(data, 8), modifiers, (uint)Marshal.ReadInt32(data, 12));
+            var (target, delta) = options.Resolve(modifiers, key == 0xAF);
             if (target != WheelTarget.Native)
             {
+                if (second) return 1;
                 GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
-                dispatcher.InvokeAsync(() => { if (turn == action) action(target, delta, pid); });
+                int session = generation;
+                dispatcher.InvokeAsync(async () =>
+                {
+                    // Let the HID pair reach the hook before Core Audio or the first
+                    // indicator window can block the dispatcher.
+                    await Task.Delay(PairWindowMs);
+                    if (session == generation && turn == action) action(target, delta, pid);
+                });
                 return 1;
             }
         }

@@ -10,6 +10,20 @@ internal static partial class Program
     private static async Task ActionEditorChecks(string? shots)
     {
         static void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var filter = new VolumeWheel();
+        Verify(VolumeWheel.Accept(0x11, 0, 0), "Retro 108 Consumer volume event (flags 11, scan 0)");
+        var own = ActionRunner.Sequence(new(ActionKind.Media, "VolumeUp"));
+        Verify(own.All(k => !VolumeWheel.Accept(0x11, 0, k.Data.ExtraInfo)) &&
+            !VolumeWheel.Accept(0x10, 0, 0) && !VolumeWheel.Accept(0x11, 1, 0) &&
+            VolumeWheel.Accept(0x31, 0, 0) && VolumeWheel.Accept(1, 0x30, 0), "wheel input filtering and Alt");
+        Verify(!filter.IsSecondPulse(0xAE, 0x11, 0, 100) && filter.IsSecondPulse(0xAE, 0x11, 0, 102) &&
+            !filter.IsSecondPulse(0xAE, 0x11, 0, 105) && filter.IsSecondPulse(0xAE, 0x11, 0, 106) &&
+            !filter.IsSecondPulse(0xAE, 0x11, 0, 109) && !filter.IsSecondPulse(0xAF, 0x11, 0, 110) &&
+            !filter.IsSecondPulse(0xAF, 0x11, 1, 111) && !filter.IsSecondPulse(0xAF, 0x11, 1, 150) &&
+            !filter.IsSecondPulse(0xAF, 1, 1, 151), "wheel pairs, fast turns, direction and modifier changes");
+        Verify(!filter.IsSecondPulse(0xAE, 0x11, 0, 22785406) && filter.IsSecondPulse(0xAE, 0x11, 0, 22785421) &&
+            !filter.IsSecondPulse(0xAF, 0x11, 0, 22787906) && filter.IsSecondPulse(0xAF, 0x11, 0, 22787906),
+            "wheel USB trace with 15 ms and simultaneous pulses");
         var wheel = new WheelOptions { Reverse = true, Step = 5 };
         Verify(wheel.Resolve(1, true) == (WheelTarget.Application, -5) &&
             wheel.Resolve(4, false) == (WheelTarget.Tracks, 5) && wheel.Resolve(3, true).Target == WheelTarget.Native &&
