@@ -93,7 +93,7 @@ public partial class MainWindow
             if (testing)
             {
                 StopActions();
-                testRoutes = SoftwareSession.Routes(state, bluetooth != null);
+                testRoutes = SoftwareSession.Routes(state, bluetooth != null, diagnostics: true);
                 TestBoard.Focus();
             }
             UpdateLighting();
@@ -144,6 +144,9 @@ public partial class MainWindow
                 "Return to this window and click Start test. Results are kept until reset or disconnect.")
             : T("Нажимайте клавиши по одной или вместе. Видны только события Windows. Fn и Lock могут не передаваться.",
                 "Press keys individually or together. Only Windows events are visible. Fn and Lock may send none.");
+        if (testing && bluetooth != null)
+            TestHint.Text += T(" По Bluetooth Super и K1–K8 показаны условно по F13–F22.",
+                " Bluetooth assumes F13–F22 for Super and K1–K8.");
         TestSummary.Text = T("Проверено", "Seen") + $"  {test.Seen.Count(i => tiles.ContainsKey(i) && i is not (>= 234 and <= 241))}/108   ·   K {test.Seen.Count(i => i is >= 234 and <= 241)}/8     " +
             T("Удерживается", "Held") + $"  {test.Held.Count}     " + T("Максимум", "Peak") + $"  {test.Peak}";
         TestEvent.Text = test.Last.Length == 0 ? "—" : test.Last +

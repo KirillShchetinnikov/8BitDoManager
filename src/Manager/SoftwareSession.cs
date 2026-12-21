@@ -7,7 +7,7 @@ namespace BitDo.Manager;
 internal sealed class SoftwareSession
 {
     internal static string Name(int slot) => Keys108.Name(Keys108.Buttons[slot - 13]);
-    internal static Dictionary<int, int> Routes(KeyboardState? state, bool bluetooth)
+    internal static Dictionary<int, int> Routes(KeyboardState? state, bool bluetooth, bool diagnostics = false)
     {
         Dictionary<int, int> result = [];
         for (int slot = 13; slot <= 22; slot++)
@@ -16,7 +16,8 @@ internal sealed class SoftwareSession
             if (state == null) continue;
             var key = Keys108.Buttons[slot - 13];
             var mapping = state.Assignments.FirstOrDefault(a => a.Key == key);
-            if (mapping is not { Type: 7, Value: >= 0x6800 and <= 0x7100 } || (mapping.Value & 255) != 0 ||
+            if (mapping is not { Type: 7, Value: >= 0x6800 and <= 0x7300 } ||
+                !diagnostics && mapping.Value > 0x7100 || (mapping.Value & 255) != 0 ||
                 state.MacroKeys.Contains(key) || state.Assignments.Count(a => a.Type == 7 && a.Value == mapping.Value) != 1)
                 continue;
             result.Add((int)(mapping.Value >> 8) - 91, slot);

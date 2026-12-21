@@ -68,6 +68,16 @@ internal static partial class Program
             Verify(routes.Count == 1 && routes[22] == 13 && SoftwareSession.Routes(conflict, false).Count == 0 &&
                 SoftwareSession.Routes(null, true).Count == 10 && SoftwareSession.Routes(null, false).Count == 0,
                 "actual function code, ambiguous mapping and BLE convention");
+            var external = Sample(true) with
+            {
+                Assignments = Keys108.Buttons.Select((key, index) =>
+                    new Assignment(key, 7, (uint)(0x6A + index) << 8)).ToArray()
+            };
+            var diagnostic = SoftwareSession.Routes(external, false, diagnostics: true);
+            Verify(Keys108.Buttons.Select((key, i) => diagnostic.TryGetValue(i + 15, out int slot) &&
+                Keys108.Buttons[slot - 13] == key).All(v => v) &&
+                SoftwareSession.Routes(external, false).Count == 8,
+                "tester maps both Super and K1-K8 including F23/F24 without extending software actions");
             List<SoftwareAction> executed = [];
             var guarded = new ActionRunner(_ => { }, (step, _) => { executed.Add(step); return Task.CompletedTask; },
                 () => executed.Count < 3 ? "TEST.exe" : "other.exe");
