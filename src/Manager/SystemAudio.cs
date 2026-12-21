@@ -4,6 +4,46 @@ namespace BitDo.Manager;
 
 internal static class SystemAudio
 {
+    internal static float Adjust(float current, int delta) => Math.Clamp(current + delta / 100f, 0, 1);
+
+    internal static int Volume(uint pid, int delta)
+    {
+        var endpoint = Create<IEnumeratorAudio>("BCDE0395-E52F-467C-8E3D-C4579291692E").Default(0, 0);
+        if (pid == 0)
+        {
+            var id = typeof(IVolume).GUID;
+            var master = (IVolume)endpoint.Activate(ref id, 23, 0);
+            master.SetScalar(Adjust(master.GetScalar(), delta), 0);
+            return (int)Math.Round(master.GetScalar() * 100);
+        }
+        var iid = typeof(ISessionManager).GUID;
+        var sessions = ((ISessionManager)endpoint.Activate(ref iid, 23, 0)).Enumerate();
+        int? level = null;
+        int count = sessions.Count();
+        for (int i = 0; i < count; i++)
+        {
+            var session = (ISession)sessions.Item(i);
+            if (session.Pid() != pid) continue;
+            var volume = (ISimpleVolume)session;
+            volume.Set(Adjust(volume.Get(), delta), 0);
+            level = (int)Math.Round(volume.Get() * 100);
+        }
+        return level ?? throw new InvalidOperationException("No audio session");
+    }
+
+    [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISessionManager { void Control(); void Simple(); ISessions Enumerate(); }
+    [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISessions { int Count(); [return: MarshalAs(UnmanagedType.IUnknown)] object Item(int index); }
+    [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISession
+    {
+        void State(); void Name(); void SetName(); void Icon(); void SetIcon(); void Group(); void SetGroup();
+        void Register(); void Unregister(); void Id(); void InstanceId(); uint Pid();
+    }
+    [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISimpleVolume { void Set(float value, nint context); float Get(); }
+
     internal static void Change(SoftwareAction step)
     {
         var devices = Create<IEnumeratorAudio>("BCDE0395-E52F-467C-8E3D-C4579291692E");
@@ -84,7 +124,7 @@ internal static class SystemAudio
     private interface IVolume
     {
         void Register(); void Unregister(); void Channels();
-        void SetLevel(); void SetScalar(); void GetLevel(); void GetScalar();
+        void SetLevel(); void SetScalar(float value, nint context); void GetLevel(); float GetScalar();
         void SetChannel(); void SetChannelScalar(); void GetChannel(); void GetChannelScalar();
         void SetMute([MarshalAs(UnmanagedType.Bool)] bool value, nint context);
         [return: MarshalAs(UnmanagedType.Bool)] bool GetMute();

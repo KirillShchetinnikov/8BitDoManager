@@ -10,12 +10,16 @@ public partial class MainWindow
     private readonly SoftwareSession software;
     private readonly ActionStore actionStore;
     private Dictionary<int, int> routes = [];
+    private readonly VolumeWheel wheel = new();
+    private bool captureWheel;
     private bool runActions, editingActions, actionsLoaded;
     private string? actionError;
 
     private void SetupActions()
     {
         LayoutView.SoftwareButton.Click += (_, _) => EditActions();
+        InputSource.WheelReport += report => LayoutView.ActionStatus.Text =
+            $"Retro 108 · {report} · {software.Settings.Active}";
         InputSource.OrdinaryKey += software.Key;
         InputSource.FunctionKey += (function, down) =>
         {
@@ -59,6 +63,7 @@ public partial class MainWindow
 
     private void StopActions()
     {
+        wheel.Stop();
         gestureClock.Stop();
         routes.Clear();
         software.Stop();
@@ -66,11 +71,33 @@ public partial class MainWindow
 
     private void UpdateActions(bool ready)
     {
+        if (!ready || !captureWheel) wheel.Stop();
+        else if (!wheel.Start(software.Settings.Wheel, Turn)) actionError = "Volume hook";
         InputSource.Layers = ready && software.Settings.Rules.Any(r => r.Gesture.Press == Press.Layer);
         if (ready) routes = SoftwareSession.Routes(state, bluetooth != null);
         else if (routes.Count > 0 || software.Pending) StopActions();
         LayoutView.SoftwareButton.IsEnabled = !busy && !editingActions;
         ShowStatus();
+    }
+
+    private void Turn(WheelTarget target, int delta, uint pid)
+    {
+        if (target == WheelTarget.Tracks)
+        {
+            software.Execute(new(ActionKind.Media, delta > 0 ? "Next" : "Previous"));
+            return;
+        }
+        bool app = target == WheelTarget.Application;
+        try
+        {
+            if (app && pid == 0) throw new InvalidOperationException();
+            int level = SystemAudio.Volume(app ? pid : 0, delta);
+            wheel.Show((app ? T("Приложение", "Application") : T("Громкость", "Volume")) + $"  {level}%");
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or InvalidCastException)
+        {
+            wheel.Show(T("Звук недоступен", "Audio unavailable"));
+        }
     }
 
     private void EditActions()
@@ -89,8 +116,9 @@ public partial class MainWindow
             int selected = Enumerable.Range(13, 10).FirstOrDefault(i =>
                 BitDo.Devices.Keys108.Buttons[i - 13] == LayoutView.Selected);
             var editor = new ActionsWindow(this, ui, software.Settings, actionStore,
-                SoftwareSession.Routes(state, bluetooth != null), selected, runActions, bluetooth != null);
+                SoftwareSession.Routes(state, bluetooth != null), selected, runActions, bluetooth != null, captureWheel);
             if (editor.ShowDialog() != true) return;
+            captureWheel = editor.Run && editor.CaptureWheel;
             ApplyActions(editor.Settings, editor.Run);
         }
         catch (Exception ex) when (StorageError(ex) || ex is System.Text.Json.JsonException or ArgumentException)

@@ -99,6 +99,7 @@ internal sealed record Rule(string Profile, ButtonGesture Gesture, SoftwareActio
 
 internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] Rules)
 {
+    public WheelOptions Wheel { get; init; } = new();
     internal static readonly int[] LayerKeys = RetroLayout.Board.Where(k => k.Editable && k.Id < 224)
         .Select(k => k.Id).Distinct().Order().ToArray();
     internal static ActionSettings Empty => new("Default", ["Default"], []);
@@ -114,6 +115,8 @@ internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] R
 
     internal void Validate()
     {
+        if (Wheel.Step is < 1 or > 20 || Wheel.Targets.Length != 4 || Wheel.Targets.Any(t => !Enum.IsDefined(t)))
+            throw new InvalidDataException("Wheel");
         if (!Profiles.Contains(Active) || Profiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Profiles.Length ||
             Profiles.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > 64 || p.Trim() != p || p.Any(char.IsControl)) ||
             Rules.Any(r => r == null) || Rules.DistinctBy(r => (r.Profile, r.Gesture)).Count() != Rules.Length)

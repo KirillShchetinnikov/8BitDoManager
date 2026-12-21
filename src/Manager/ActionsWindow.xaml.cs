@@ -14,12 +14,14 @@ public partial class ActionsWindow : Window
     private SoftwareAction? initial;
     private readonly string[] presses, kinds;
     internal ActionSettings Settings { get; private set; }
+    internal bool CaptureWheel => WheelEnable.IsChecked == true;
+    private readonly List<ComboBox> targets = [];
     internal bool Run => EnabledBox.IsChecked == true;
     private string T(string ru, string en) => ui.T(ru, en);
     private sealed record Entry(string Label, string Detail, Rule Rule);
 
     internal ActionsWindow(MainWindow owner, Presentation ui, ActionSettings settings, ActionStore store,
-        Dictionary<int, int> routes, int selected, bool enabled, bool bluetooth)
+        Dictionary<int, int> routes, int selected, bool enabled, bool bluetooth, bool captureWheel = false)
     {
         this.ui = ui;
         this.store = store;
@@ -36,6 +38,23 @@ public partial class ActionsWindow : Window
         Explanation.Text = T("Назначения работают, пока Manager открыт, даже в свёрнутом окне. Исходные F13–F22 остаются доступны Windows.",
             "Actions run while Manager is open, including when minimized. Windows still receives F13–F22.") +
             (bluetooth ? T(" По Bluetooth предполагается стандартный порядок F13–F22.", " Bluetooth assumes sequential F13–F22.") : "");
+        WheelPanel.Header = T("Колесо громкости", "Volume wheel");
+        WheelEnable.Content = T("Перехватить громкость всех устройств до выхода", "Capture volume keys on all devices until exit");
+        WheelEnable.IsChecked = captureWheel;
+        WheelHint.Text = T("Требуется включить действия. Шаг в процентных пунктах. Другие сочетания обрабатывает Windows.",
+            "Enable actions first. Step in percentage points. Windows handles other combinations.");
+        Reverse.Content = T("Инверсия", "Reverse");
+        Reverse.IsChecked = settings.Wheel.Reverse;
+        Step.ItemsSource = Enumerable.Range(1, 20).Select(i => $"{i} %");
+        Step.SelectedIndex = settings.Wheel.Step - 1;
+        foreach (var label in new[] { T("Без клавиш", "None"), "Ctrl", "Shift", "Alt" })
+        {
+            Targets.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            var box = new ComboBox { ItemsSource = T("Windows|Общая|Приложение|Треки", "Windows|Master|Application|Tracks").Split('|'),
+                SelectedIndex = (int)settings.Wheel.Targets[targets.Count] };
+            targets.Add(box);
+            Targets.Children.Add(box);
+        }
         ProfileTitle.Text = T("Программный профиль", "Software profile");
         Create.ToolTip = NewName.ToolTip = T("Имя нового профиля", "New profile name");
         RuleTitle.Text = T("Назначения", "Bindings");
@@ -242,6 +261,8 @@ public partial class ActionsWindow : Window
         }
         try
         {
+            Settings = Settings with { Wheel = new WheelOptions { Step = Step.SelectedIndex + 1,
+                Reverse = Reverse.IsChecked == true, Targets = targets.Select(b => (WheelTarget)b.SelectedIndex).ToArray() } };
             store.Save(Settings);
             DialogResult = true;
         }

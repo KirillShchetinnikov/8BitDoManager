@@ -10,6 +10,10 @@ internal static partial class Program
     private static async Task ActionEditorChecks(string? shots)
     {
         static void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var wheel = new WheelOptions { Reverse = true, Step = 5 };
+        Verify(wheel.Resolve(1, true) == (WheelTarget.Application, -5) &&
+            wheel.Resolve(4, false) == (WheelTarget.Tracks, 5) && wheel.Resolve(3, true).Target == WheelTarget.Native &&
+            SystemAudio.Adjust(.99f, 5) == 1 && SystemAudio.Adjust(.02f, -5) == 0, "wheel modifiers, inversion and bounds");
         var temp = Directory.CreateTempSubdirectory("8bd-editor-");
         try
         {
@@ -26,6 +30,10 @@ internal static partial class Program
             var input = host.InputSource;
             Verify(!input.Foreground && input.Accepts(usb.Path.Replace("mi_02", "mi_00")) &&
                 !input.Accepts(usb.Path.Replace("2dc8", "0001")), "background registration filters unrelated keyboards");
+            string? observed = null;
+            input.WheelReport += value => observed = value;
+            input.Dispatch(0x30, 2, 0xAF);
+            Verify(observed == "VK AF · Scan 30" && calls.Count == 0, "passive volume diagnostics");
             void Tap()
             {
                 input.Dispatch(0, 0, 0x7D);

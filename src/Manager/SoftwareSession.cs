@@ -86,10 +86,15 @@ internal sealed class SoftwareSession
     private SoftwareAction? Lookup(ButtonGesture gesture) =>
         sources.GetValueOrDefault(gesture.Key, Settings).Find(gesture);
 
-    private async void Fire(ButtonGesture gesture)
+    private void Fire(ButtonGesture gesture)
     {
         var action = Lookup(gesture);
         if (action == null) return;
+        Execute(action);
+    }
+
+    internal async void Execute(SoftwareAction action)
+    {
         if (queued >= 32) { Finished?.Invoke(new InvalidOperationException("Queue full")); return; }
         var token = lifetime.Token;
         queued++;

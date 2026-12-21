@@ -10,6 +10,8 @@ internal sealed class KeyLighting(KeyboardView? view)
     internal event Action<int, bool>? FunctionKey, OrdinaryKey;
     internal bool Layers { get; set; }
     internal bool Foreground { get; set; } = true;
+    internal event Action<string>? WheelReport;
+    private bool consumer;
     private bool sink;
     private nint target;
     private nint source;
@@ -22,6 +24,11 @@ internal sealed class KeyLighting(KeyboardView? view)
         sink = background;
         var registration = new Device { Page = 1, Usage = 6, Window = hwnd, Flags = background ? 0x100u : 0 };
         if (!RegisterRawInputDevices(ref registration, 1, (uint)Marshal.SizeOf<Device>())) return false;
+        if (background)
+        {
+            var media = new Device { Page = 12, Usage = 1, Window = hwnd, Flags = 0x100 };
+            consumer = RegisterRawInputDevices(ref media, 1, (uint)Marshal.SizeOf<Device>());
+        }
         target = hwnd;
         keyboard = device;
         return true;
@@ -34,6 +41,12 @@ internal sealed class KeyLighting(KeyboardView? view)
             var remove = new Device { Page = 1, Usage = 6, Flags = 1 }; // RIDEV_REMOVE
             RegisterRawInputDevices(ref remove, 1, (uint)Marshal.SizeOf<Device>());
         }
+        if (consumer)
+        {
+            var media = new Device { Page = 12, Usage = 1, Flags = 1 };
+            RegisterRawInputDevices(ref media, 1, (uint)Marshal.SizeOf<Device>());
+            consumer = false;
+        }
         target = source = 0;
         keyboard = null;
         view?.ReleaseKeys();
@@ -42,28 +55,53 @@ internal sealed class KeyLighting(KeyboardView? view)
     internal void Receive(nint input)
     {
         if (target == 0 || keyboard == null) return;
+        uint header = (uint)Marshal.SizeOf<Header>();
+        if (consumer && GetHeader(input, 0x10000005, out var info, ref header, header) == header && info.Type == 2)
+        {
+            if (info.Size <= header + 8 || info.Size > 4096 || !Matches(info.Device)) return;
+            var bytes = new byte[info.Size];
+            uint length = info.Size;
+            if (GetPacket(input, 0x10000003, bytes, ref length, header) == info.Size)
+            {
+                var report = bytes.AsSpan((int)header + 8);
+                if (report.Length > 1 && report[1..].ContainsAnyExcept((byte)0))
+                    WheelReport?.Invoke("Consumer HID · " + Convert.ToHexString(report[..Math.Min(16, report.Length)]));
+            }
+            return;
+        }
         uint size = (uint)Marshal.SizeOf<KeyboardPacket>();
         const uint ridInput = 0x10000003;
         uint read = GetRawInputData(input, ridInput, out var packet, ref size, (uint)Marshal.SizeOf<Header>());
         if (read != Marshal.SizeOf<KeyboardPacket>() || packet.Info.Type != 1 || packet.Info.Device == 0 ||
             packet.VirtualKey == 255) return;
-        if (!Foreground && !Layers && packet.VirtualKey is < 0x7C or > 0x85) return;
+        if (!Foreground && !Layers && packet.VirtualKey is not (>= 0x7C and <= 0x85 or 0xAE or 0xAF)) return;
         if (packet.Info.Device != source)
         {
-            const uint name = 0x20000007;
-            var path = new StringBuilder(512);
-            uint length = (uint)path.Capacity;
-            if (GetRawInputDeviceInfoW(packet.Info.Device, name, path, ref length) == uint.MaxValue ||
-                !Accepts(path.ToString())) return;
+            if (!Matches(packet.Info.Device)) return;
             source = packet.Info.Device;
         }
         Dispatch(packet.Scan, packet.Flags, packet.VirtualKey);
     }
 
+    private bool Matches(nint handle)
+    {
+        var path = new StringBuilder(512);
+        uint length = (uint)path.Capacity;
+        return handle != 0 && GetRawInputDeviceInfoW(handle, 0x20000007, path, ref length) != uint.MaxValue &&
+            Accepts(path.ToString());
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetRawInputData")]
+    private static extern uint GetHeader(nint raw, uint command, out Header data, ref uint size, uint headerSize);
+    [DllImport("user32.dll", EntryPoint = "GetRawInputData")]
+    private static extern uint GetPacket(nint raw, uint command, [Out] byte[] data, ref uint size, uint headerSize);
+
     internal bool Accepts(string path) => keyboard?.MatchesKeyboard(path) == true;
 
     internal void Dispatch(ushort scan, ushort flags, ushort virtualKey)
     {
+        if (sink && keyboard != null && virtualKey is 0xAE or 0xAF && (flags & 1) == 0)
+            WheelReport?.Invoke($"VK {virtualKey:X2} · Scan {scan:X2}");
         if (sink && keyboard != null && virtualKey is >= 0x7C and <= 0x85)
             FunctionKey?.Invoke(virtualKey - 0x70 + 1, (flags & 1) == 0);
         else if (sink && Layers && keyboard != null && Usage(scan, flags, virtualKey) is > 0 and < 224 and var usage)
