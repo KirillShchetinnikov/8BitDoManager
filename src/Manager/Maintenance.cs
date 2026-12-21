@@ -118,7 +118,11 @@ public partial class MainWindow
         var old = settings;
         settings = value;
         SavePreferences();
-        if (saveFailed) settings = old;
+        if (saveFailed)
+        {
+            settings = old;
+            RenderPower();
+        }
         return !saveFailed;
     }
 

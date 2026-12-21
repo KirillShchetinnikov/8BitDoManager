@@ -87,7 +87,7 @@ internal static partial class Program
             try { store.Load(); throw new Exception("Oversized actions accepted"); }
             catch (InvalidDataException) { Verify(true, "oversized import refused"); }
             var settings = JsonSerializer.Deserialize<Preferences>("""{"Dark":true}""")!;
-            Verify(settings.Dark && !settings.ToTray && !settings.StartHidden && settings.LogLevel == 0, "old preferences");
+            Verify(settings.Dark && !settings.ToTray && !settings.StartHidden && !settings.UseAppIcon && settings.LogLevel == 0, "old preferences");
             var log = new ManagerLog(folder);
             log.Write(0, "Off", new IOException());
             log.Write(1, "Event");
@@ -107,7 +107,13 @@ internal static partial class Program
             content.UpdateLayout();
             Verify(view.CheckApp.ActualWidth > 0 && !view.Download.IsEnabled && view.Level.SelectedIndex == 0,
                 "maintenance controls before catalog");
+            Verify(view.TrayIconMode.SelectedIndex == 0 && view.TrayIconMode.Items.Count == 2, "default battery tray icon");
             view.Close();
+            var appIcon = settings with { UseAppIcon = true, English = true };
+            var restored = JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(appIcon))!;
+            var english = new MaintenanceWindow(owner, restored, log);
+            Verify(english.TrayIconMode.SelectedItem is "Application icon", "persist and localize tray icon selection");
+            english.Close();
             Verify(owner.SaveMaintenance(settings with { StartHidden = true, ToTray = true }) &&
                 saved is { Dark: true, StartHidden: true, ToTray: true }, "maintenance keeps appearance");
             owner.Close();

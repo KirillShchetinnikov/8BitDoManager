@@ -33,6 +33,11 @@
                         <CheckBox x:Name="Login"/>
                         <CheckBox x:Name="HiddenStart"/>
                         <CheckBox x:Name="TrayClose"/>
+                        <DockPanel Margin="0,6">
+                            <TextBlock x:Name="TrayIconLabel" Margin="0,0,12,0"/>
+                            <ComboBox x:Name="TrayIconMode" VerticalContentAlignment="Center"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=TrayIconLabel}"/>
+                        </DockPanel>
                         <DockPanel Margin="0,6,0,0">
                             <Button x:Name="OpenLog" DockPanel.Dock="Right" Click="ShowLog"/>
                             <TextBlock x:Name="LogLabel" Margin="0,0,12,0"/>

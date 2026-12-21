@@ -169,11 +169,12 @@ public partial class MainWindow
     private void RenderPower()
     {
         Battery.Text = T("Заряд   ", "Battery   ") + LevelText;
-        if (tray != null && tray.Text != TrayText)
+        if (tray != null && tray.Text != TrayText) tray.Text = TrayText;
+        if (tray != null && displayedIconLevel != IconLevel)
         {
-            tray.Text = TrayText;
             var old = tray.Icon;
             tray.Icon = BatteryIcon();
+            displayedIconLevel = IconLevel;
             old?.Dispose();
         }
         string Status(ChargeState state) => state switch

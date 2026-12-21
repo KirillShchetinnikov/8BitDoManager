@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace BitDo.Manager;
 
 internal sealed record Preferences(bool Dark = false, bool English = false, bool ExternalCollapsed = false,
-    bool ToTray = false, bool StartHidden = false, int LogLevel = 0)
+    bool ToTray = false, bool StartHidden = false, int LogLevel = 0, bool UseAppIcon = false)
 {
     private static readonly string FileName = Path.Combine(ManagerPaths.Data, "8BitDoManager.settings.json");
 

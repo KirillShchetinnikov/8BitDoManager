@@ -34,7 +34,10 @@ public partial class MainWindow
         finally { DestroyIcon(handle); }
     }
 
-    private System.Drawing.Icon? BatteryIcon() => level is byte percent && batteryLog != null
+    private byte? displayedIconLevel;
+    private byte? IconLevel => settings.UseAppIcon || batteryLog == null ? null : level;
+
+    private System.Drawing.Icon? BatteryIcon() => IconLevel is byte percent
         ? LevelIcon(percent) : System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
 
     private void SetupSwitcher()
@@ -110,6 +113,7 @@ public partial class MainWindow
             foreach (var item in menu.Items.OfType<Forms.ToolStripMenuItem>().Where(i => i.Tag is string))
                 item.Checked = (string?)item.Tag == software.Settings.Active;
         };
+        displayedIconLevel = IconLevel;
         tray = new Forms.NotifyIcon
         {
             Text = TrayText, ContextMenuStrip = menu,

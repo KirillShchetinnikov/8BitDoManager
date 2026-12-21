@@ -36,6 +36,9 @@ internal partial class MaintenanceWindow : Window
         TrayClose.Content = T("При закрытии окна оставлять в трее", "Keep running in tray on close");
         HiddenStart.IsChecked = settings.StartHidden;
         TrayClose.IsChecked = settings.ToTray;
+        TrayIconLabel.Text = T("Значок в трее", "Tray icon");
+        TrayIconMode.ItemsSource = T("Заряд аккумулятора|Значок приложения", "Battery level|Application icon").Split('|');
+        TrayIconMode.SelectedIndex = settings.UseAppIcon ? 1 : 0;
         LogLabel.Text = T("Журнал", "Log");
         Level.ItemsSource = T("Выключен|Ошибки|Все события", "Off|Errors|All events").Split('|');
         Level.SelectedIndex = Math.Clamp(settings.LogLevel, 0, 2);
@@ -74,7 +77,7 @@ internal partial class MaintenanceWindow : Window
     private void Save(object sender, RoutedEventArgs e)
     {
         var next = original with { StartHidden = HiddenStart.IsChecked == true,
-            ToTray = TrayClose.IsChecked == true, LogLevel = Level.SelectedIndex };
+            ToTray = TrayClose.IsChecked == true, UseAppIcon = TrayIconMode.SelectedIndex == 1, LogLevel = Level.SelectedIndex };
         if (!manager.SaveMaintenance(next))
         {
             Status.Text = T("Не удалось сохранить настройки", "Could not save settings");
