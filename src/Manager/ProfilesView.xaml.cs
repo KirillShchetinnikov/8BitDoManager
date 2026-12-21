@@ -22,7 +22,7 @@ public partial class ProfilesView : UserControl
 
     private string T(string ru, string en) => ui.T(ru, en);
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
-    private ProfileEntry? Selected => (Saved.SelectedItem as Item)?.Entry;
+    internal ProfileEntry? Selected => (Saved.SelectedItem as Item)?.Entry;
     private Source? SelectedSource => Sources.SelectedItem as Source;
 
     public ProfilesView() => InitializeComponent();
@@ -36,7 +36,8 @@ public partial class ProfilesView : UserControl
         ui = presentation;
         live = current;
         Title.Text = T("Профили", "Profiles");
-        LocalNote.Text = T("Только на компьютере · Без записи в клавиатуру", "On this PC only · No keyboard writes");
+        LocalNote.Text = T("Локальные профили · USB по подтверждению", "Local profiles · USB with confirmation");
+        ApplyUsb.Content = T("Применить по USB…", "Apply via USB…");
         ImportFile.Content = T("Импорт профиля…", "Import profile…");
         OtherName.ToolTip = T("Новое имя для копии или переименования", "New name for copy or rename");
         CopyFile.Content = T("Копировать", "Copy");
@@ -202,6 +203,7 @@ public partial class ProfilesView : UserControl
             T("До 30 символов. Изменения из черновика не включаются.",
               "Up to 30 characters. Draft changes are excluded.");
         NameHint.SetResourceReference(TextBlock.ForegroundProperty, invalid || duplicate ? "Accent" : "Muted");
+        ApplyUsb.IsEnabled = live != null && !multiple && live.Device.Product == 0x5209;
         FileTools.Visibility = Show(Selected?.Profile != null);
         ImportFile.IsEnabled = FileTools.IsEnabled = store != null && !saving && !loading && !reading;
         NewButton.IsEnabled = Saved.IsEnabled = !saving && !loading;

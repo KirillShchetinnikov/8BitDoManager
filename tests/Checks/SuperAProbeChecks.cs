@@ -10,6 +10,8 @@ internal static partial class Offline
         private Reports? reading;
         private bool ack;
         internal bool LoseAck;
+        internal int LoseAckAt;
+        private int writes;
         internal bool KeepZeroType;
         internal List<byte> ChangedKeys { get; } = [];
         internal List<Assignment?> Changes { get; } = [];
@@ -55,7 +57,7 @@ internal static partial class Offline
         {
             if (!ack) return reading!.ReadAsync(buffer, token);
             ack = false;
-            if (LoseAck) throw new IOException("lost ACK");
+            if (++writes == LoseAckAt || LoseAck) throw new IOException("lost ACK");
             Packet(0xE4, 8).CopyTo(buffer);
             return ValueTask.FromResult(33);
         }

@@ -14,6 +14,66 @@ public partial class MainWindow
     private bool UsbReady => !loading && !busy && !writing && usb != null && !MultipleKeyboards &&
         device != null && state != null && UsbSettings.Supported(device, state);
 
+    private async Task WriteProfileAsync()
+    {
+        if (!UsbReady || usb!.NeedsRecovery || profiles == null || Profiles.Selected is not { Profile: { } profile } selected)
+        {
+            MessageBox.Show(this, T("Нужна одна Retro 108 по USB с именованным профилем без макросов и незавершённых операций.",
+                "One USB Retro 108 with a named profile, no macros and no pending recovery is required."));
+            return;
+        }
+        var connected = device!;
+        var snapshot = state!;
+        UsbChange[] changes;
+        try { changes = UsbSettings.PlanProfile(connected, snapshot, profile.Source); }
+        catch (System.IO.InvalidDataException)
+        {
+            MessageBox.Show(this, T("Несовместимый профиль. Проверьте прошивку, макросы и назначения K1–K8.",
+                "Incompatible profile. Check firmware, macros and K1–K8 mappings."));
+            return;
+        }
+        if (changes.Length == 0)
+        {
+            MessageBox.Show(this, T("Назначения и блокировки уже совпадают.", "Mappings and locks already match."));
+            return;
+        }
+        string summary = string.Join(", ", changes.Take(16).Select(c => c.Key == 0 ? ui.Locks(c.LockBit) : Keys108.Name(c.Key)));
+        string prompt = $"{profile.Name} → Retro 108 · {snapshot.Profile} ({changes.Length})\n{summary}" +
+            (changes.Length > 16 ? "…" : "") + "\n\n" +
+            T("Применить назначения и блокировки? Имя клавиатуры сохранится. Перед каждым шагом создаётся копия. При сбое предыдущие шаги сохраняются, отмена доступна только для последнего. Погасите ♥ перед записью.",
+              "Apply mappings and locks? The keyboard name stays unchanged. Each step creates a backup. Earlier steps persist on failure. Only the last step can be undone. Turn ♥ off before writing.");
+        if (MessageBox.Show(this, prompt, "8BitDo Manager", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            MessageBoxResult.No) != MessageBoxResult.Yes || !UsbReady || device != connected || state != snapshot ||
+            Profiles.Selected != selected || usb.NeedsRecovery) return;
+        writing = loading = true;
+        BeginReading();
+        RenderUsb();
+        string? failure = null;
+        try
+        {
+            var verified = await profiles.VerifyAsync(selected, lifetime.Token);
+            var result = await Task.Run(() => usb.ApplyProfileAsync(connected, snapshot, verified.Source, lifetime.Token));
+            LayoutView.Accept(result);
+        }
+        catch (Exception ex) when (StorageError(ex) || ex is TimeoutException or System.ComponentModel.Win32Exception
+            or ArgumentException or OperationCanceledException or NotSupportedException)
+        {
+            failure = ex.Message;
+        }
+        finally
+        {
+            writing = loading = false;
+            await LoadAsync(true);
+        }
+        if (lifetime.IsCancellationRequested) return;
+        if (failure == null && (device != connected || state == null || state.Profile != snapshot.Profile ||
+            state.Firmware != snapshot.Firmware || current == null ||
+            new BackupComparison(current, profile.Source).Changes.Any(c => c.Field != Field.Profile)))
+            failure = T("Итоговая сверка не пройдена.", "Final verification failed.");
+        MessageBox.Show(this, failure == null ? T("Назначения и блокировки проверены.", "Mappings and locks verified.") :
+            T("Запись не подтверждена. Проверьте настройки и журнал восстановления. ", "Write unconfirmed. Check settings and recovery journal. ") + failure);
+    }
+
     private void RenderUsb()
     {
         bool ready = UsbReady;

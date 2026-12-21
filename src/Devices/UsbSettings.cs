@@ -37,6 +37,50 @@ public sealed class UsbSettings(BackupHistory history)
     public static bool CanSave(KeyMappingPlan plan) => plan.HasChange && plan.Key < 234 &&
         KeyMappingTrial.CanEncode(plan.Key, plan.Before) && KeyMappingTrial.CanEncode(plan.Key, plan.After);
 
+    public static UsbChange[] PlanProfile(HidDevice device, KeyboardState displayed, Backup source)
+    {
+        if (!Supported(device, displayed) || source.Device != BackupDevice.From(device) ||
+            ProfileNamePlan.CheckUsb(source) != null)
+            throw new InvalidDataException("Incompatible USB profile.");
+        var edits = new List<UsbChange>();
+        var expected = displayed;
+        foreach (var difference in BackupComparison.Differences(displayed, source.State))
+        {
+            if (difference.Field == Field.Profile) continue;
+            var edit = difference.Field switch
+            {
+                Field.Assignment => new UsbChange(difference.Id,
+                    source.State.Assignments.SingleOrDefault(a => a.Key == difference.Id)),
+                Field.Lock => new UsbChange(0, null, difference.Id),
+                _ => throw new InvalidDataException("Unsupported profile change.")
+            };
+            expected = edit.Target(expected); // preflight every forward and reverse mapping
+            edits.Add(edit);
+        }
+        if (BackupComparison.Differences(expected, source.State).Any(c => c.Field != Field.Profile))
+            throw new InvalidDataException("Incomplete profile plan.");
+        return edits.ToArray();
+    }
+
+    public async Task<KeyboardState> ApplyProfileAsync(HidDevice device, KeyboardState displayed, Backup source,
+        CancellationToken token)
+    {
+        using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
+        return await RunProfileAsync(device, displayed, source, stream, WindowsHid.Discover, token).ConfigureAwait(false);
+    }
+
+    internal async Task<KeyboardState> RunProfileAsync(HidDevice device, KeyboardState displayed, Backup source,
+        Stream stream, Func<IReadOnlyList<HidDevice>> discover, CancellationToken token)
+    {
+        await BackupFile.ValidateAsync(source, token).ConfigureAwait(false);
+        var edits = PlanProfile(device, displayed, source);
+        if (edits.Length == 0 || NeedsRecovery) throw new InvalidDataException("No changes or recovery required.");
+        var verified = displayed;
+        foreach (var edit in edits)
+            verified = await RunAsync(device, verified, edit, stream, discover, token).ConfigureAwait(false);
+        return verified;
+    }
+
     public Task<KeyboardState> SaveAsync(HidDevice device, KeyboardState displayed, UsbChange change, CancellationToken token) =>
         ExecuteAsync(device, displayed, change, token);
 

@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         Keyboard.Source = KeyboardPreview.Image;
         InputSource = new KeyLighting(LayoutView);
         SetupActions();
+        Profiles.ApplyUsb.Click += async (_, _) => await WriteProfileAsync();
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
         LayoutView.SaveKey.Click += async (_, _) => await ChangeUsbAsync(0);

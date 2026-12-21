@@ -52,6 +52,36 @@ internal static partial class Offline
                 (await copies.ListAsync()).Count == 2, "Manager undo after restart with fresh checkpoint");
         }
 
+        var batch = new SimulatedKeyboard();
+        var desired = new SimulatedKeyboard { SuperA = F13, Flags = 2, Name = "Other" };
+        var snapshot = Backup.Capture(Usb, await desired.ProfileAsync(), DateTimeOffset.UtcNow, false);
+        var manager = new UsbSettings(history());
+        using (var wire = new ProbeHid(batch))
+        {
+            var baseline = await batch.ProfileAsync();
+            var saved = await manager.RunProfileAsync(Usb, baseline, snapshot, wire, () => [Usb], default);
+            Check(saved.Profile == baseline.Profile && saved.Locks == 2 && saved.Assignments.Contains(F13) &&
+                UsbSettings.PlanProfile(Usb, saved, snapshot).Length == 0, "USB batch preserves name and verifies locks and mappings");
+            await ExpectAsync<InvalidDataException>("USB batch refuses unchanged retry",
+                () => manager.RunProfileAsync(Usb, saved, snapshot, wire, () => [Usb], default));
+        }
+
+        var interrupted = new SimulatedKeyboard();
+        using (var wire = new ProbeHid(interrupted) { LoseAckAt = 2 })
+        {
+            var baseline = await interrupted.ProfileAsync();
+            await ExpectAsync<IOException>("USB batch stops on second missing acknowledgement",
+                () => manager.RunProfileAsync(Usb, baseline, snapshot, wire, () => [Usb], default));
+            var partial = await interrupted.ProfileAsync();
+            Check(manager.NeedsRecovery && partial.Locks == (baseline.Locks ^ 3) && wire.Changes.Count == 0,
+                "USB batch preserves journal and skips remaining changes");
+            await ExpectAsync<InvalidDataException>("USB batch blocks retry until recovery",
+                () => manager.RunProfileAsync(Usb, partial, snapshot, wire, () => [Usb], default));
+            var recovered = await manager.RunAsync(Usb, partial, null, wire, () => [Usb], default);
+            Check(!manager.NeedsRecovery && recovered.Locks == (baseline.Locks ^ 1),
+                "USB batch recovery only reverses ambiguous step");
+        }
+
         var source = new SimulatedKeyboard();
         var original = await source.ProfileAsync();
         var folder = history();
