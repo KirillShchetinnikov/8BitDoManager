@@ -61,7 +61,7 @@
 | Mic | Toggle, Mute, Unmute |
 | Audio | NextOutput, PreviousOutput, NextInput, PreviousInput |
 | Profile | Default |
-| Home | light.toggle {"entity_id":"light.desk"} |
+| Home | https://host/api/webhook/ID {"button":"A"} |
 | Wait | 200 |
 | Repeat | 3 (один раз перед шагами) |
 | IfApp | notepad.exe (один раз перед шагами) |
@@ -75,6 +75,14 @@ Keys Ctrl+V
 ```
 
 Команды запускаются через cmd.exe с правами текущего пользователя. Используйте доверенные команды и файлы. Шаги запуска процессов не ждут их завершения. Отмена не закрывает уже запущенные приложения. Ввод текста использует Unicode через SendInput без замены буфера обмена. Результат зависит от активного окна и уровня его привилегий. Микрофон управляется через [Core Audio](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudioendpointvolume). Переключение входа и выхода использует системную роль Console через [недокументированный интерфейс IPolicyConfig](https://github.com/LizardByte/Sunshine/blob/master/src/platform/windows/PolicyConfig.h). Поддержка зависит от Windows.
+
+### Super A и Super B в VDI
+
+Для прямой передачи назначьте в именованном аппаратном профиле Super A → F13 и Super B → F14, включите ♥. Сначала проверьте коды локально, затем откройте настройку горячих клавиш Text Switcher внутри VDI и нажмите каждую кнопку. Если коды распознаются, назначьте действия там. Локальные действия Manager на этих кнопках отключите во избежание двойного выполнения.
+
+Если VDI не передаёт F13/F14, попробуйте назначить в локальном Manager два свободных сочетания, например Ctrl+Alt+Shift+7 и Ctrl+Alt+Shift+8, для профиля EXE клиента. Проверьте сочетания в удалённом сеансе. Для браузерного клиента такой профиль действует на весь браузер. Возможность передачи зависит от клиента и политик VDI. [Локальная проверка F13 и F14](GESTURES.md).
+
+### Home Assistant
 
 Для вебхука выберите Home Assistant и вставьте URL вида `https://host/api/webhook/ID`. После пробела можно добавить объект JSON, например `{"button":"A"}`. Manager отправит один POST с JSON (по умолчанию `{}`) без токена и перенаправлений. В автоматизации разрешите POST. Адрес содержит секрет и сохраняется открыто в Actions.json. Не публикуйте его, используйте HTTPS и случайный ID. Для макроса используйте шаг `Home https://host/api/webhook/ID`.
 
