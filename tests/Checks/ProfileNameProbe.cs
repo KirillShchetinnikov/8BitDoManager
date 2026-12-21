@@ -51,7 +51,7 @@ internal sealed class ProfileNameProbe(HidDevice device, Func<IReadOnlyList<HidD
     private void EnsureNoTrial()
     {
         var pending = Path.Combine(history.Folder, "..", "SuperA", "SuperA.pending");
-        if (File.Exists(pending))
+        if (File.Exists(pending) || File.Exists(Path.Combine(history.Folder, "..", "Manager.pending")))
             throw new InvalidOperationException("Сначала завершите возврат исходного назначения клавиши.");
     }
 

@@ -51,6 +51,7 @@ internal static partial class Offline
             await CheckTrialLimitsAsync(change, History);
             await CheckTrialRecoveryAsync(change, History);
             await CheckMappingSaveAsync(History);
+            await CheckUsbSettingsAsync(History);
             await CheckProbeAsync(History);
         }
         finally { folder.Delete(recursive: true); }

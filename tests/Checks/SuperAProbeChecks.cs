@@ -18,6 +18,13 @@ internal static partial class Offline
         {
             token.ThrowIfCancellationRequested();
             var bytes = packet.Span;
+            if (bytes is [0x52, 0x78, <= 7, ..] && bytes.Length == 33 &&
+                !bytes[3..].ContainsAnyExcept((byte)0))
+            {
+                keyboard.Flags = bytes[2];
+                ack = true;
+                return ValueTask.CompletedTask;
+            }
             if (bytes is [0x52, 0xFA, 3, 12, 0, 0xAA, 9, 0x71, _, ..] && bytes.Length == 33 &&
                 bytes[8] == keyboard.TrialKey &&
                 !bytes[14..].ContainsAnyExcept((byte)0))

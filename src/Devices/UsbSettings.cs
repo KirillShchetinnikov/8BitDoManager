@@ -1,0 +1,137 @@
+namespace BitDo.Devices;
+
+// Exactly one slot or one lock bit. No profile naming, macro or firmware commands.
+public sealed record UsbChange(byte Key, Assignment? Action, byte LockBit = 0)
+{
+    internal byte? Direct => Key == 0 || Keys108.Buttons.Contains(Key) ? null : Key;
+
+    internal KeyboardState Target(KeyboardState state)
+    {
+        if (Key == 0 && Action == null && LockBit is 1 or 2 or 4)
+            return state with { Locks = (byte)(state.Locks ^ LockBit) };
+        if (LockBit != 0 || Key is >= 234 || !KeyMappingTrial.CanEncode(Key, Action) ||
+            !KeyMappingTrial.CanEncode(Key, state.Assignments.SingleOrDefault(a => a.Key == Key)))
+            throw new InvalidDataException("Unsupported or irreversible mapping.");
+        var keys = state.Assignments.Where(a => a.Key != Key).ToList();
+        if (Action != null) keys.Add(Action);
+        return state with { Assignments = keys };
+    }
+
+    internal byte[] Report(KeyboardState target) => Key == 0
+        ? [0x52, 0x78, target.Locks, .. new byte[30]]
+        : UsbReport.Report(Key, target.Assignments.SingleOrDefault(a => a.Key == Key));
+}
+
+public sealed class UsbSettings(BackupHistory history)
+{
+    private sealed record Receipt(string File, string Digest, string Connection, UsbChange Change);
+    private string Pending => Path.Combine(history.Folder, "Manager.pending");
+    private string Last => Path.Combine(history.Folder, "Manager.last");
+    public bool NeedsRecovery => File.Exists(Pending);
+    public bool CanUndo => File.Exists(Last);
+
+    public static bool Supported(HidDevice device, KeyboardState state) =>
+        device.CanRead && !device.IsReceiver && !string.IsNullOrWhiteSpace(state.Profile) &&
+        ProfileNamePlan.CheckUsb(Backup.Capture(device, state, DateTimeOffset.UtcNow, true)) == null;
+
+    public static bool CanSave(KeyMappingPlan plan) => plan.HasChange && plan.Key < 234 &&
+        KeyMappingTrial.CanEncode(plan.Key, plan.Before) && KeyMappingTrial.CanEncode(plan.Key, plan.After);
+
+    public Task<KeyboardState> SaveAsync(HidDevice device, KeyboardState displayed, UsbChange change, CancellationToken token) =>
+        ExecuteAsync(device, displayed, change, token);
+
+    public Task<KeyboardState> RestoreAsync(HidDevice device, KeyboardState displayed, CancellationToken token) =>
+        ExecuteAsync(device, displayed, null, token);
+
+    private async Task<KeyboardState> ExecuteAsync(HidDevice device, KeyboardState displayed, UsbChange? change, CancellationToken token)
+    {
+        using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
+        return await RunAsync(device, displayed, change, stream, WindowsHid.Discover, token).ConfigureAwait(false);
+    }
+
+    internal async Task<KeyboardState> RunAsync(HidDevice device, KeyboardState displayed, UsbChange? change, Stream stream,
+        Func<IReadOnlyList<HidDevice>> discover, CancellationToken token, bool temporary = false)
+    {
+        void CheckDevice()
+        {
+            token.ThrowIfCancellationRequested();
+            var connected = discover().Where(d => d.CanRead && !d.IsReceiver).ToArray();
+            if (connected.Length != 1 || connected[0] != device)
+                throw new IOException("USB connection changed.");
+        }
+
+        static void Match(KeyboardState expected, KeyboardState actual)
+        {
+            if (expected.Firmware != actual.Firmware || BackupComparison.Differences(expected, actual).Any())
+                throw new InvalidDataException("Profile mismatch.");
+        }
+
+        CheckDevice();
+        await BackupFile.ValidateAsync(Backup.Capture(device, displayed, DateTimeOffset.UtcNow, true), token);
+        if (!Supported(device, displayed)) throw new InvalidDataException("Unsupported profile.");
+        if (File.Exists(Path.Combine(history.Folder, "SuperA", "SuperA.pending")))
+            throw new IOException("USB probe pending.");
+
+        bool restore = change == null;
+        bool pending = NeedsRecovery;
+        if (pending && !restore) throw new IOException("Recovery required.");
+        var receipt = restore ? await CheckedJson.OpenAsync<Receipt>(pending ? Pending : Last, token) : null;
+        var connection = CheckedJson.Digest(device.Path.ToUpperInvariant());
+        if (receipt != null && receipt.Connection != connection) throw new InvalidDataException("USB path changed.");
+        var edit = change ?? receipt!.Change;
+        async Task<Backup> ReadAsync()
+        {
+            CheckDevice();
+            var state = await Retro108.ReadAsync(stream, token, directKey: edit.Direct);
+            CheckDevice();
+            var copy = Backup.Capture(device, state, DateTimeOffset.UtcNow, true);
+            await BackupFile.ValidateAsync(copy, token);
+            if (!Supported(device, state)) throw new InvalidDataException("Incomplete USB profile.");
+            return copy;
+        }
+
+        async Task<KeyboardState> OriginalAsync(Receipt record)
+        {
+            if (record.File != Path.GetFileName(record.File) || !record.File.EndsWith(".8bd.json", StringComparison.Ordinal) ||
+                record.File.Contains(':')) throw new InvalidDataException("Checkpoint path.");
+            var saved = await BackupFile.OpenAsync(Path.Combine(history.Folder, record.File), token);
+            if (saved.Device != BackupDevice.From(device) || saved.State.DirectKey != edit.Direct ||
+                BackupFile.Digest(saved) != record.Digest || !Supported(device, saved.State))
+                throw new InvalidDataException("Checkpoint mismatch.");
+            return saved.State;
+        }
+
+        var current = await ReadAsync();
+        Match(displayed, current.State);
+        var original = restore ? await OriginalAsync(receipt!) : current.State;
+        var changed = edit.Target(original);
+        if (!BackupComparison.Differences(original, changed).Any()) throw new InvalidDataException("No change.");
+        var target = restore ? original : changed;
+        if (restore && pending && !BackupComparison.Differences(original, current.State).Any())
+        {
+            File.Move(Pending, Pending + "." + Guid.NewGuid().ToString("N") + ".done");
+            return current.State;
+        }
+        Match(restore ? changed : original, current.State);
+        var checkpoint = await history.SaveCheckpointAsync(current, token);
+        if (!restore)
+        {
+            receipt = new(Path.GetFileName(checkpoint.Path), BackupFile.Digest(checkpoint.Copy), connection, edit);
+            await CheckedJson.SaveAsync(Pending, receipt, token);
+        }
+        else if (!pending) File.Move(Last, Pending);
+
+        Match(current.State, (await ReadAsync()).State);
+        await BackupFile.OpenVerifiedAsync(checkpoint.Path, checkpoint.Copy, token);
+        if (await CheckedJson.OpenAsync<Receipt>(Pending, token) != receipt)
+            throw new InvalidDataException("Journal mismatch.");
+        await OriginalAsync(receipt!);
+        CheckDevice();
+        await UsbReport.ExchangeAsync(stream, edit.Report(target), edit.Key == 0 ? "Locks" : Keys108.Name(edit.Key), token);
+        var verified = await ReadAsync();
+        Match(target, verified.State);
+        if (restore) File.Move(Pending, checkpoint.Path + ".done");
+        else if (!temporary) File.Move(Pending, Last, overwrite: true);
+        return verified.State;
+    }
+}

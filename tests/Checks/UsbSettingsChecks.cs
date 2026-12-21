@@ -1,0 +1,62 @@
+using BitDo.Devices;
+
+internal static partial class Offline
+{
+    private static async Task CheckUsbSettingsAsync(Func<BackupHistory> history)
+    {
+        const byte key = Keys108.SuperA;
+        UsbChange[] changes =
+        [
+            new(key, new(key, 7, 0x06E0)), new(key, new(key, 12, 0xCD)), new(key, new(key, 1, 1)),
+            new(key, null), new(0, null, 1), new(0, null, 2), new(0, null, 4), new(4, new(4, 7, 0x6800))
+        ];
+        foreach (var edit in changes)
+        {
+            var keyboard = new SimulatedKeyboard { SuperA = F13, TrialKey = edit.Key == 0 ? key : edit.Key };
+            var copies = history();
+            var baseline = await keyboard.ProfileAsync();
+            using var wire = new ProbeHid(keyboard);
+            Task Run(KeyboardState state, UsbChange? request) =>
+                new UsbSettings(copies).RunAsync(Usb, state, request, wire, () => [Usb], default);
+            await Run(baseline, edit);
+            var saved = await keyboard.ProfileAsync();
+            Check(!BackupComparison.Differences(edit.Target(baseline), saved).Any() &&
+                new UsbSettings(copies).CanUndo && !new UsbSettings(copies).NeedsRecovery,
+                $"Manager verified save {edit}");
+            await Run(saved, null);
+            Check(!BackupComparison.Differences(baseline, await keyboard.ProfileAsync()).Any() &&
+                !new UsbSettings(copies).CanUndo && !new UsbSettings(copies).NeedsRecovery &&
+                (await copies.ListAsync()).Count == 2, "Manager undo after restart with fresh checkpoint");
+        }
+
+        var source = new SimulatedKeyboard();
+        var original = await source.ProfileAsync();
+        var folder = history();
+        using var transport = new ProbeHid(source) { LoseAck = true };
+        Task Execute(KeyboardState view, UsbChange? edit) =>
+            new UsbSettings(folder).RunAsync(Usb, view, edit, transport, () => [Usb], default);
+        await ExpectAsync<InvalidDataException>("external module cannot be written",
+            () => Execute(original, new(240, null)));
+        await ExpectAsync<IOException>("lost ACK leaves Manager journal", () => Execute(original, changes[0]));
+        var live = await source.ProfileAsync();
+        var moved = Usb with { Path = Usb.Path + "2" };
+        await ExpectAsync<InvalidDataException>("recovery pinned to original port", () =>
+            new UsbSettings(folder).RunAsync(moved, live, null, transport, () => [moved], default));
+        await ExpectAsync<IOException>("pending blocks new changes", () => Execute(live, changes[1]));
+        source.Flags ^= 1;
+        var conflict = await source.ProfileAsync();
+        await ExpectAsync<InvalidDataException>("recovery rejects unrelated lock change", () => Execute(conflict, null));
+        source.Flags ^= 1;
+        await ExpectAsync<IOException>("lost restore ACK", () => Execute(live, null));
+        transport.LoseAck = false;
+        await Execute(original, null);
+        Check(transport.Changes.Count == 2 && !new UsbSettings(folder).NeedsRecovery,
+            "restart after restoration is read-only");
+        await Execute(original, changes[1]);
+        var modified = await source.ProfileAsync();
+        var path = (await folder.ListAsync()).First().Path;
+        await File.WriteAllTextAsync(path, "{}");
+        await ExpectAsync<InvalidDataException>("damaged original blocks undo", () => Execute(modified, null));
+        Check(transport.Changes.Count == 3, "no writes on damaged recovery");
+    }
+}

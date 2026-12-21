@@ -20,8 +20,12 @@ public class KeyMappingPlan
     public ProfilePreview Expected { get; }
 
     public KeyMappingPlan(HidDevice device, KeyboardState original, byte key, ushort usage)
+        : this(device, original, key, usage == key << 8 ? null : new Assignment(key, 7, usage)) { }
+
+    public KeyMappingPlan(HidDevice device, KeyboardState original, byte key, Assignment? action)
     {
         if (!Keys108.IsKnown(key)) throw new ArgumentOutOfRangeException(nameof(key));
+        if (action != null && action.Key != key) throw new ArgumentException(nameof(action));
         Key = key;
         Device = device;
         Original = original with
@@ -32,7 +36,7 @@ public class KeyMappingPlan
         };
         Before = Original.Assignments.SingleOrDefault(a => a.Key == key);
         // The firmware clears the slot when a key maps to itself without a modifier.
-        After = usage == key << 8 ? null : new(key, 7, usage);
+        After = action;
         var mappings = Original.Assignments.ToList();
         if (After == null) mappings.RemoveAll(a => a.Key == key);
         else if (Before == null) mappings.Add(After);

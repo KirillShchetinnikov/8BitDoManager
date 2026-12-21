@@ -1,7 +1,6 @@
 using BitDo.Devices;
-using System.Buffers.Binary;
 
-// Only the probe knows the mapping report. The Manager and its HID reader never build it.
+// The probe and Manager share the verified USB framing.
 internal sealed class KeyProtocol
 {
     internal static readonly KeyProtocol SuperA = new(Keys108.SuperA);
@@ -51,40 +50,10 @@ internal sealed class KeyProtocol
         return null;
     }
 
-    // DOS-5209-JP108-HID framing. In the 1.1.5r handler at 0xF820 the self-mapping
-    // with no modifier clears the entire slot. Type 07 with zero value can leave a type byte.
-    internal byte[] Report(Assignment? mapping)
-    {
-        if (!KeyMappingTrial.CanEncode(Key, mapping))
-            throw new InvalidDataException($"Unsupported mapping for {Name}.");
-        var report = new byte[33];
-        ReadOnlySpan<byte> prefix = [0x52, 0xFA, 0x03, 0x0C, 0, 0xAA, 0x09, 0x71, Key];
-        prefix.CopyTo(report);
-        report[9] = mapping?.Type ?? 7;
-        BinaryPrimitives.WriteUInt32LittleEndian(report.AsSpan(10), mapping?.Value ?? (uint)Key << 8);
-        return report;
-    }
+    internal byte[] Report(Assignment? mapping) => UsbReport.Report(Key, mapping);
 
-    internal async Task ExchangeAsync(Stream stream, Assignment? mapping, CancellationToken token)
-    {
-        var report = Report(mapping);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(1));
-        try
-        {
-            token.ThrowIfCancellationRequested();
-            await stream.WriteAsync(report, limit.Token);
-            var reply = new byte[33];
-            int length = await stream.ReadAsync(reply, limit.Token);
-            if (length != reply.Length || reply is not [0x54, 0xE4, 8, ..] ||
-                reply.AsSpan(3).ContainsAnyExcept((byte)0))
-                throw new InvalidDataException($"Неожиданный ответ на изменение {Name} ({Convert.ToHexString(reply.AsSpan(0, length))}). Требуется перечитать профиль.");
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            throw new TimeoutException($"Нет подтверждения {Name}. Требуется перечитать профиль.");
-        }
-    }
+    internal Task ExchangeAsync(Stream stream, Assignment? mapping, CancellationToken token) =>
+        UsbReport.ExchangeAsync(stream, Report(mapping), Name, token);
 
     internal string Describe(Backup snapshot)
     {

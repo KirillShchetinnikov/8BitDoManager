@@ -1,6 +1,12 @@
 using BitDo.Devices;
 
 #if KEY_USB_PROBE
+if (args is ["--settings-usb", var mode])
+{
+    await SettingsProbe.RunAsync(mode);
+    return;
+}
+
 if (args is ["--super-a-series", var from, var to])
 {
     Environment.ExitCode = SuperASeries.ShowRange(from, to);

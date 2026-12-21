@@ -35,6 +35,8 @@ internal sealed class KeyProbe(HidDevice device, Func<IReadOnlyList<HidDevice>> 
     private async Task<TrialResult> RunCoreAsync(bool recover, Func<string, bool> confirm,
         Func<Task> checkButton, CancellationToken token, KeyboardState? baseline = null)
     {
+        if (File.Exists(Path.Combine(history.Folder, "..", "Manager.pending")))
+            throw new InvalidOperationException("Сначала завершите восстановление в Manager.");
         if (!recover && File.Exists(Pending))
             throw new InvalidOperationException("Есть незавершённая проба. Сначала проверьте восстановление исходной клавиши.");
 
