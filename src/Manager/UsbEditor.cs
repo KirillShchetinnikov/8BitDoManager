@@ -44,7 +44,25 @@ public partial class MainWindow
 
     private async Task WriteProfileAsync()
     {
-        if (!UsbReady || usb!.NeedsRecovery || profiles == null || Profiles.Selected is not { Profile: { } profile } selected)
+        if (profiles == null || Profiles.Selected is not { Profile: { } profile } selected) return;
+        await ApplySettingsAsync(profile.Name, profile.Source, null, () => Profiles.Selected == selected,
+            async () => (await profiles.VerifyAsync(selected, lifetime.Token)).Source);
+    }
+
+    private async Task RestoreSelectionAsync()
+    {
+        if (!Backups.RestoreSelected.IsEnabled || Backups.Selected is not { Copy: { } copy } entry) return;
+        var selection = Backups.SelectedSettings;
+        if (selection.Length == 0) return;
+        await ApplySettingsAsync(System.IO.Path.GetFileName(entry.Path), copy, selection,
+            () => Backups.Selected == entry && Backups.SelectedSettings.SequenceEqual(selection),
+            () => BackupFile.OpenVerifiedAsync(entry.Path, copy, lifetime.Token));
+    }
+
+    private async Task ApplySettingsAsync(string name, Backup source, Change[]? selection,
+        Func<bool> stillSelected, Func<Task<Backup>> reopen)
+    {
+        if (!UsbReady || usb!.NeedsRecovery || suspended || resumePending)
         {
             MessageBox.Show(this, T("Нужна одна Retro 108 по USB с именованным профилем без макросов и незавершённых операций.",
                 "One USB Retro 108 with a named profile, no macros and no pending recovery is required."));
@@ -53,7 +71,7 @@ public partial class MainWindow
         var connected = device!;
         var snapshot = state!;
         UsbChange[] changes;
-        try { changes = UsbSettings.PlanProfile(connected, snapshot, profile.Source); }
+        try { changes = UsbSettings.PlanProfile(connected, snapshot, source, selection); }
         catch (System.IO.InvalidDataException)
         {
             MessageBox.Show(this, T("Несовместимый профиль. Проверьте прошивку, макросы и назначения K1–K8.",
@@ -65,22 +83,28 @@ public partial class MainWindow
             MessageBox.Show(this, T("Назначения и блокировки уже совпадают.", "Mappings and locks already match."));
             return;
         }
-        string summary = string.Join(", ", changes.Take(16).Select(c => c.Key == 0 ? ui.Locks(c.LockBit) : Keys108.Name(c.Key)));
-        string prompt = $"{profile.Name} → Retro 108 · {snapshot.Profile} ({changes.Length})\n{summary}" +
+        string Describe(UsbChange c) => c.Key == 0
+            ? ui.Locks(c.LockBit) + " → " + ((source.State.Locks & c.LockBit) != 0 ? T("вкл.", "on") : T("выкл.", "off"))
+            : Keys108.Name(c.Key) + " → " + (c.Action == null ? T("сброс", "reset") : ui.Describe(c.Action));
+        string summary = string.Join("\n", changes.Take(16).Select(Describe));
+        string prompt = $"{name} → Retro 108 · {snapshot.Profile} ({changes.Length})\n{summary}" +
             (changes.Length > 16 ? "…" : "") + "\n\n" +
             T("Применить назначения и блокировки? Имя клавиатуры сохранится. Перед каждым шагом создаётся копия. При сбое предыдущие шаги сохраняются, отмена доступна только для последнего. Погасите ♥ перед записью.",
               "Apply mappings and locks? The keyboard name stays unchanged. Each step creates a backup. Earlier steps persist on failure. Only the last step can be undone. Turn ♥ off before writing.");
         if (MessageBox.Show(this, prompt, "8BitDo Manager", MessageBoxButton.YesNo, MessageBoxImage.Warning,
             MessageBoxResult.No) != MessageBoxResult.Yes || !UsbReady || device != connected || state != snapshot ||
-            Profiles.Selected != selected || usb.NeedsRecovery) return;
+            !stillSelected() || usb.NeedsRecovery || suspended || resumePending) return;
         writing = loading = true;
         BeginReading();
         RenderUsb();
         string? failure = null;
+        Backup? expected = null;
         try
         {
-            var verified = await profiles.VerifyAsync(selected, lifetime.Token);
-            var result = await Task.Run(() => usb.ApplyProfileAsync(connected, snapshot, verified.Source, lifetime.Token));
+            var verified = await reopen();
+            if (suspended || resumePending || !stillSelected()) throw new System.IO.IOException("Selection changed.");
+            var result = await Task.Run(() => usb.ApplyProfileAsync(connected, snapshot, verified, lifetime.Token, selection));
+            expected = Backup.Capture(connected, result, DateTimeOffset.UtcNow, true);
             LayoutView.Accept(result);
         }
         catch (Exception ex) when (StorageError(ex) || ex is TimeoutException or System.ComponentModel.Win32Exception
@@ -96,7 +120,7 @@ public partial class MainWindow
         if (lifetime.IsCancellationRequested) return;
         if (failure == null && (device != connected || state == null || state.Profile != snapshot.Profile ||
             state.Firmware != snapshot.Firmware || current == null ||
-            new BackupComparison(current, profile.Source).Changes.Any(c => c.Field != Field.Profile)))
+            expected == null || new BackupComparison(current, expected).Changes.Count != 0))
             failure = T("Итоговая сверка не пройдена.", "Final verification failed.");
         MessageBox.Show(this, failure == null ? T("Назначения и блокировки проверены.", "Mappings and locks verified.") :
             T("Запись не подтверждена. Проверьте настройки и журнал восстановления. ", "Write unconfirmed. Check settings and recovery journal. ") + failure);
@@ -104,6 +128,7 @@ public partial class MainWindow
 
     private void RenderUsb()
     {
+        Backups.UpdateActions();
         bool ready = UsbReady;
         bool recovery = usb?.NeedsRecovery == true;
         bool available = ready && !recovery;

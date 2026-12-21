@@ -116,6 +116,23 @@ internal static partial class Offline
         var batch = new SimulatedKeyboard();
         var desired = new SimulatedKeyboard { SuperA = F13, Flags = 2, Name = "Other" };
         var snapshot = Backup.Capture(Usb, await desired.ProfileAsync(), DateTimeOffset.UtcNow, false);
+        var subset = new SimulatedKeyboard();
+        using (var wire = new ProbeHid(subset))
+        {
+            var restore = new UsbSettings(history());
+            var beforeSelection = await subset.ProfileAsync();
+            Change[] selection = [new(Field.Assignment, Keys108.SuperA), new(Field.Lock, 2)];
+            foreach (Change[] invalid in new Change[][] { [], [new(Field.Profile)], [new(Field.Assignment, Keys108.SuperB)],
+                [selection[0], selection[0]] })
+                await ExpectAsync<InvalidDataException>("refuse empty, name, stale or duplicate selection",
+                    () => restore.RunProfileAsync(Usb, beforeSelection, snapshot, wire, () => [Usb], default, invalid));
+            var changed = await restore.RunProfileAsync(Usb, beforeSelection, snapshot, wire, () => [Usb], default, selection);
+            Check(BackupComparison.Differences(beforeSelection, changed).ToHashSet().SetEquals(selection) &&
+                changed.Profile == beforeSelection.Profile && changed.Locks == (beforeSelection.Locks ^ 2),
+                "restore only Super A and Alt+Tab, preserve name and other lock");
+            await ExpectAsync<InvalidDataException>("refuse replay of selected changes",
+                () => restore.RunProfileAsync(Usb, changed, snapshot, wire, () => [Usb], default, selection));
+        }
         var manager = new UsbSettings(history());
         using (var wire = new ProbeHid(batch))
         {

@@ -69,6 +69,13 @@ public partial class MainWindow : Window
         SetupActions();
         SetupTest();
         Profiles.ApplyUsb.Click += async (_, _) => await WriteProfileAsync();
+        Backups.CanRestore = (source, selection) =>
+        {
+            if (!UsbReady || usb!.NeedsRecovery || suspended || resumePending) return false;
+            try { return UsbSettings.PlanProfile(device!, state!, source, selection).Length > 0; }
+            catch (InvalidDataException) { return false; }
+        };
+        Backups.RestoreSelected.Click += async (_, _) => await RestoreSelectionAsync();
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
         LayoutView.UsbMacro.Click += async (_, _) => await EditUsbMacroAsync();

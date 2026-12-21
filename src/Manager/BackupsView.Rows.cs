@@ -95,6 +95,7 @@ public partial class BackupsView
 
     private void UpdatePreview()
     {
+        UpdateActions();
         if (comparison == null) return;
         int count = comparison.Changes.Count;
         Summary.Text = live == null ? T("Содержимое копии", "Backup contents") :

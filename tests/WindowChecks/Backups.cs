@@ -64,7 +64,11 @@ internal static partial class Program
             view.History.SelectedIndex = 1;
             Verify(view.SelectAll.Visibility == Visibility.Visible && view.Summary.Text.Contains("5"),
                 "comparison displays five differences");
+            Verify(!view.RestoreSelected.IsEnabled, "empty selection cannot write");
             view.SelectAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Verify(!view.RestoreSelected.IsEnabled, "unnamed live profile blocks restore");
+            Verify(view.SelectedSettings.Length == 4 && view.SelectedSettings.All(c => c.Field != Field.Profile),
+                "restore excludes preview-only name");
             Verify(view.Summary.Text.Contains("Выбрано 5") && window.Profile.Text == "Нет имени" && reads == 2,
                 "preview affects neither live data nor transport");
             if (previewFolder != null)
@@ -78,6 +82,18 @@ internal static partial class Program
                 await RenderWindowAsync(dark, previewFolder, "backups-dark", 800, 570);
                 dark.Close();
             }
+
+            var writable = new MainWindow(new(), () => devices, (_, _) => Task.FromResult(Sample(true)), history);
+            await writable.LoadAsync(true);
+            var restoreView = writable.Backups;
+            await restoreView.ReloadAsync(history, default);
+            await restoreView.OpenAsync(((await history.ListAsync()).First(e => e.Copy?.State.Profile == "")).Path);
+            restoreView.SelectAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Verify(restoreView.RestoreSelected.IsEnabled && restoreView.SelectedSettings.Length == 4,
+                "named USB profile permits restoring selected locks and mappings");
+            restoreView.SelectAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Verify(!restoreView.RestoreSelected.IsEnabled, "clear selection disables restore");
+            writable.Close();
 
             var export = Path.Combine(temp.FullName, "export.8bd.json");
             await view.ExportAsync(first.Copy, export);

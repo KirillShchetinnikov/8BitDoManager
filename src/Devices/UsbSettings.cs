@@ -60,16 +60,21 @@ public sealed class UsbSettings(BackupHistory history)
     public static bool CanSave(KeyMappingPlan plan) => plan.HasChange && plan.Key < 234 &&
         KeyMappingTrial.CanEncode(plan.Key, plan.Before) && KeyMappingTrial.CanEncode(plan.Key, plan.After);
 
-    public static UsbChange[] PlanProfile(HidDevice device, KeyboardState displayed, Backup source)
+    public static UsbChange[] PlanProfile(HidDevice device, KeyboardState displayed, Backup source,
+        IReadOnlyCollection<Change>? selection = null)
     {
         if (!Supported(device, displayed) || source.Device != BackupDevice.From(device) ||
             ProfileNamePlan.CheckUsb(source) != null)
             throw new InvalidDataException("Incompatible USB profile.");
+        var requested = selection?.ToHashSet();
+        if (requested != null && (requested.Count == 0 || requested.Count != selection!.Count ||
+            requested.Any(c => c.Field is not (Field.Lock or Field.Assignment))))
+            throw new InvalidDataException("Select distinct mappings or locks.");
         var edits = new List<UsbChange>();
         var expected = displayed;
         foreach (var difference in BackupComparison.Differences(displayed, source.State))
         {
-            if (difference.Field == Field.Profile) continue;
+            if (difference.Field == Field.Profile || requested != null && !requested.Contains(difference)) continue;
             var edit = difference.Field switch
             {
                 Field.Assignment => new UsbChange(difference.Id,
@@ -80,23 +85,27 @@ public sealed class UsbSettings(BackupHistory history)
             expected = edit.Target(expected); // preflight every forward and reverse mapping
             edits.Add(edit);
         }
-        if (BackupComparison.Differences(expected, source.State).Any(c => c.Field != Field.Profile))
+        if (requested != null && edits.Count != requested.Count ||
+            BackupComparison.Differences(expected, source.State).Any(c =>
+                c.Field != Field.Profile && (requested == null || requested.Contains(c))))
             throw new InvalidDataException("Incomplete profile plan.");
         return edits.ToArray();
     }
 
     public async Task<KeyboardState> ApplyProfileAsync(HidDevice device, KeyboardState displayed, Backup source,
-        CancellationToken token)
+        CancellationToken token, IReadOnlyCollection<Change>? selection = null)
     {
         using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
-        return await RunProfileAsync(device, displayed, source, stream, WindowsHid.Discover, token).ConfigureAwait(false);
+        return await RunProfileAsync(device, displayed, source, stream, WindowsHid.Discover, token, selection).ConfigureAwait(false);
     }
 
     internal async Task<KeyboardState> RunProfileAsync(HidDevice device, KeyboardState displayed, Backup source,
-        Stream stream, Func<IReadOnlyList<HidDevice>> discover, CancellationToken token)
+        Stream stream, Func<IReadOnlyList<HidDevice>> discover, CancellationToken token,
+        IReadOnlyCollection<Change>? selection = null)
     {
+        var selected = selection?.ToArray();
         await BackupFile.ValidateAsync(source, token).ConfigureAwait(false);
-        var edits = PlanProfile(device, displayed, source);
+        var edits = PlanProfile(device, displayed, source, selected);
         if (edits.Length == 0 || NeedsRecovery) throw new InvalidDataException("No changes or recovery required.");
         var verified = displayed;
         foreach (var edit in edits)

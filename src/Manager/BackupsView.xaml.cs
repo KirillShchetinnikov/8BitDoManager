@@ -21,7 +21,10 @@ public partial class BackupsView : UserControl
     private string? folder;
 
     private string T(string ru, string en) => ui.T(ru, en);
-    private HistoryEntry? Selected => (History.SelectedItem as Item)?.Entry;
+    internal Func<Backup, Change[], bool>? CanRestore { get; set; }
+    internal Change[] SelectedSettings => choices.Where(p => p.Value.Choice.IsChecked == true &&
+        p.Key.Field is Field.Assignment or Field.Lock).Select(p => p.Key).ToArray();
+    internal HistoryEntry? Selected => (History.SelectedItem as Item)?.Entry;
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
     public BackupsView() => InitializeComponent();
@@ -53,8 +56,15 @@ public partial class BackupsView : UserControl
         UpdateActions();
     }
 
-    private void UpdateActions()
+    internal void UpdateActions()
     {
+        RestoreSelected.Content = T("Восстановить по USB", "Restore via USB");
+        var selected = SelectedSettings;
+        RestoreSelected.IsEnabled = !reading && !loading && comparison?.CanPreview == true && selected.Length > 0 &&
+            Selected?.Copy is { } source && CanRestore?.Invoke(source, selected) == true;
+        RestoreSelected.ToolTip = T("Нужна одна Retro 108 по USB с именованным профилем. Выберите поддерживаемые назначения или блокировки.",
+            "Connect one USB Retro 108 with a named profile. Select supported mappings or locks.");
+        ToolTipService.SetShowOnDisabled(RestoreSelected, true);
         CreateButton.IsEnabled = !reading && !loading && live != null;
         OpenButton.IsEnabled = !loading;
         ExportButton.IsEnabled = !loading && Selected?.Copy != null;
@@ -244,10 +254,11 @@ public partial class BackupsView : UserControl
         Caution.Visibility = Show(warnings.Count > 0);
         bool preview = comparison.CanPreview && comparison.Changes.Count > 0;
         SelectAll.Visibility = Show(preview);
+        RestoreSelected.Visibility = Show(preview && comparison.Changes.Any(c => c.Field is Field.Lock or Field.Assignment));
         ResultLabel.Visibility = Show(preview);
         PreviewNote.Text = preview
-            ? T("Отметьте строки для предпросмотра. Данные клавиатуры не изменятся.",
-                "Select rows to preview the result. The keyboard will not change.")
+            ? T("Отметьте назначения и блокировки. Имя доступно только для просмотра. Запись после подтверждения.",
+                "Select mappings and locks. Name is preview only. Writing requires confirmation.")
             : comparison.CanPreview ? T("Совпадают все прочитанные настройки.", "All settings read match.")
                 : T("Предпросмотр недоступен. Копию можно изучить без записи в клавиатуру.",
                     "Preview unavailable. This copy is read-only.");

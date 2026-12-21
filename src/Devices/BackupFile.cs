@@ -21,7 +21,7 @@ public static class BackupFile
 {
     internal static string Digest(Backup backup) => CheckedJson.Digest(backup);
 
-    internal static async Task<Backup> OpenVerifiedAsync(string path, Backup expected, CancellationToken token = default)
+    public static async Task<Backup> OpenVerifiedAsync(string path, Backup expected, CancellationToken token = default)
     {
         var copy = await OpenAsync(path, token).ConfigureAwait(false);
         // A different, valid file could pass its own checksum. Include the capture time and raw reports.

@@ -49,8 +49,10 @@
                                 <TextBlock x:Name="Summary" TextWrapping="Wrap" FontWeight="SemiBold"/>
                             </DockPanel>
                         </StackPanel>
-                        <TextBlock x:Name="PreviewNote" DockPanel.Dock="Bottom" TextWrapping="Wrap"
-                                   Style="{DynamicResource Hint}" Margin="18,8,18,5"/>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="18,8,18,5">
+                            <Button x:Name="RestoreSelected" DockPanel.Dock="Right" FontSize="14"/>
+                            <TextBlock x:Name="PreviewNote" TextWrapping="Wrap" Style="{DynamicResource Hint}"/>
+                        </DockPanel>
                         <Grid DockPanel.Dock="Top" Margin="18,3,18,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.16*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition x:Name="ResultColumn"/>
