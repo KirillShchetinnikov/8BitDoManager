@@ -11,7 +11,7 @@ public partial class MainWindow
     private readonly ActionStore actionStore;
     private Dictionary<int, int> routes = [];
     private readonly VolumeWheel wheel = new();
-    private bool captureWheel;
+    private bool captureWheel, captureLayers;
     private bool runActions, editingActions, actionsLoaded;
     private string? actionError;
 
@@ -75,9 +75,15 @@ public partial class MainWindow
 
     private void UpdateActions(bool ready)
     {
-        if (!ready || !captureWheel) wheel.Stop();
-        else if (!wheel.Start(software.Settings.Wheel, Turn)) actionError = "Volume hook";
-        InputSource.Layers = ready && software.Settings.Rules.Any(r => r.Gesture.Press == Press.Layer);
+        bool layers = ready && software.Settings.Rules.Any(r => r.Gesture.Press == Press.Layer);
+        bool filter = layers && captureLayers;
+        if (!ready || !captureWheel && !filter) wheel.Stop();
+        else if (!wheel.Start(software.Settings.Wheel, captureWheel ? Turn : null, filter ? software.CaptureLayer : null))
+        {
+            filter = false;
+            actionError = T("Перехват клавиш недоступен", "Keyboard hook unavailable");
+        }
+        InputSource.Layers = layers && !filter;
         if (ready) routes = SoftwareSession.Routes(state, bluetooth != null);
         else if (routes.Count > 0 || software.Pending) StopActions();
         LayoutView.SoftwareButton.IsEnabled = !busy && !editingActions;
@@ -121,8 +127,9 @@ public partial class MainWindow
             int selected = Enumerable.Range(13, 10).FirstOrDefault(i =>
                 BitDo.Devices.Keys108.Buttons[i - 13] == LayoutView.Selected);
             var editor = new ActionsWindow(this, ui, software.Settings, actionStore,
-                SoftwareSession.Routes(state, bluetooth != null), selected, runActions, bluetooth != null, captureWheel);
+                SoftwareSession.Routes(state, bluetooth != null), selected, runActions, bluetooth != null, captureWheel, captureLayers);
             if (editor.ShowDialog() != true) return;
+            captureLayers = editor.Run && editor.LayerEnable.IsChecked == true;
             captureWheel = editor.Run && editor.CaptureWheel;
             ApplyActions(editor.Settings, editor.Run);
         }

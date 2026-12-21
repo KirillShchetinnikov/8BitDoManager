@@ -36,10 +36,25 @@ internal sealed class VolumeWheel
         hide.Tick += (_, _) => { hide.Stop(); indicator?.Close(); indicator = null; };
     }
 
-    internal bool Start(WheelOptions settings, Action<WheelTarget, int, uint> action)
+    private Func<int, bool>? layer;
+    private readonly Dictionary<int, bool> held = [];
+
+    internal bool FilterLayer(int key, int scan, int flags, Func<int, bool> capture)
+    {
+        if ((flags & 0x10) != 0) return false;
+        int usage = KeyLighting.Usage(scan, (flags & 1) << 1, key);
+        if (usage is <= 0 or >= 224) return false;
+        if ((flags & 0x80) != 0) return held.Remove(usage, out bool blocked) && blocked;
+        if (!held.TryGetValue(usage, out bool consume)) held[usage] = consume = capture(usage);
+        return consume;
+    }
+
+    internal bool Start(WheelOptions settings, Action<WheelTarget, int, uint>? action,
+        Func<int, bool>? capture = null)
     {
         options = settings;
         turn = action;
+        layer = capture;
         if (hook == 0) hook = SetWindowsHookExW(13, callback, GetModuleHandleW(null), 0);
         return hook != 0;
     }
@@ -48,6 +63,8 @@ internal sealed class VolumeWheel
     {
         generation++;
         turn = null;
+        layer = null;
+        held.Clear();
         pendingKey = 0;
         if (hook != 0 && UnhookWindowsHookEx(hook)) hook = 0;
         hide.Stop();
@@ -81,6 +98,9 @@ internal sealed class VolumeWheel
 
     private nint Receive(int code, nint message, nint data)
     {
+        if (code == 0 && layer != null &&
+            FilterLayer(Marshal.ReadInt32(data), Marshal.ReadInt32(data, 4), Marshal.ReadInt32(data, 8), layer))
+            return 1;
         if (code == 0 && turn is { } action && Marshal.ReadInt32(data) is 0xAE or 0xAF &&
             message is 0x100 or 0x104 &&
             Accept(Marshal.ReadInt32(data, 8), Marshal.ReadInt32(data, 4), Marshal.ReadIntPtr(data, 16)))

@@ -21,7 +21,7 @@ public partial class ActionsWindow : Window
     private sealed record Entry(string Label, string Detail, Rule Rule);
 
     internal ActionsWindow(MainWindow owner, Presentation ui, ActionSettings settings, ActionStore store,
-        Dictionary<int, int> routes, int selected, bool enabled, bool bluetooth, bool captureWheel = false)
+        Dictionary<int, int> routes, int selected, bool enabled, bool bluetooth, bool captureWheel = false, bool captureLayers = false)
     {
         this.ui = ui;
         this.store = store;
@@ -35,6 +35,9 @@ public partial class ActionsWindow : Window
         Title = Heading.Text = T("Программные действия", "Software actions");
         EnabledBox.Content = T("Включить до выхода", "Enable until exit");
         EnabledBox.IsChecked = enabled;
+        LayerEnable.Content = T("Слои · подавлять назначенные клавиши на всех клавиатурах до выхода",
+            "Layers · suppress bound keys on all keyboards until exit");
+        LayerEnable.IsChecked = captureLayers;
         Explanation.Text = T("Назначения работают, пока Manager открыт, даже в свёрнутом окне. Исходные F13–F22 остаются доступны Windows.",
             "Actions run while Manager is open, including when minimized. Windows still receives F13–F22.") +
             (bluetooth ? T(" По Bluetooth предполагается стандартный порядок F13–F22.", " Bluetooth assumes sequential F13–F22.") : "");
@@ -237,7 +240,7 @@ public partial class ActionsWindow : Window
                 string.Join(", ", missing.Select(s => $"{SoftwareSession.Name(s)} → F{s}"))
             : T("Двойное до 300 мс · удержание 350 мс · длительное 700 мс", "Double 300 ms · hold 350 ms · long press 700 ms");
         if (g.Press == Press.Layer)
-            RouteHint.Text = T("Удерживайте кнопку и нажмите клавишу. Windows также получит исходную клавишу.", "Hold the button and press the key. Windows also receives the original key.");
+            RouteHint.Text = T("Удерживайте кнопку и нажмите клавишу. Без подавления Windows также получит исходную клавишу.", "Hold the button and press the key. Without suppression Windows also receives the original key.");
         var action = Settings.Find(g);
         Remove.IsEnabled = Settings.Rules.Any(r => r.Profile == Settings.Active && r.Gesture == g);
         Kind.SelectedIndex = (int)(action?.Kind ?? ActionKind.Keys);

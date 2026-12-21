@@ -29,16 +29,16 @@ internal sealed class Presses(Func<ButtonGesture, bool> bound, Action<ButtonGest
 
     internal bool IsDown(int slot) => down.ContainsKey(slot);
 
-    internal void Layer(int usage)
+    internal ButtonGesture? TakeLayer(int usage)
     {
         foreach (var (slot, state) in down.Reverse())
         {
             var gesture = new ButtonGesture(slot, Press.Layer, usage);
             if (state.Chord || !bound(gesture)) continue;
             state.Held = state.Long = true;
-            emit(gesture);
-            return;
+            return gesture;
         }
+        return null;
     }
 
     internal void Tick(long now)

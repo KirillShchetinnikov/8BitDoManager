@@ -35,7 +35,19 @@ internal sealed class SoftwareSession
     internal void Key(int usage, bool down)
     {
         if (!down) ordinary.Remove(usage);
-        else if (ordinary.Add(usage)) detector.Layer(usage);
+        else if (ordinary.Add(usage) && detector.TakeLayer(usage) is { } gesture) Fire(gesture);
+    }
+
+    // Resolve now, run outside the low-level hook. Stop() invalidates queued work.
+    internal bool CaptureLayer(int usage)
+    {
+        if (detector.TakeLayer(usage) is not { } gesture || Lookup(gesture) is not { } action) return false;
+        var token = lifetime.Token;
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+        {
+            if (!token.IsCancellationRequested) Execute(action);
+        });
+        return true;
     }
 
     private int queued;

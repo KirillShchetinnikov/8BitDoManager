@@ -91,6 +91,16 @@ internal static partial class Program
             input.Dispatch(0, 1, 0x7D);
             input.Dispatch(17, 0, 87);
             Verify(calls.SequenceEqual([binding, binding, arrow]), "layer consumes tap, filters repeat and ends on release");
+            var hook = new VolumeWheel();
+            bool Filter(int flags) => hook.FilterLayer(87, 17, flags, runtime.CaptureLayer);
+            Verify(!Filter(0), "unbound W passes");
+            input.Dispatch(0, 0, 0x7D);
+            Verify(!Filter(0) && !Filter(128) && !Filter(16), "pass held and injected W");
+            Verify(Filter(0) && Filter(0) && calls.Count == 3, "block layer W before dispatch and filter repeat");
+            input.Dispatch(0, 1, 0x7D);
+            Verify(Filter(128) && !Filter(0), "consume paired release only");
+            await System.Windows.Threading.Dispatcher.Yield();
+            Verify(calls.SequenceEqual([binding, binding, arrow, arrow]), "execute captured layer once");
             host.Close();
             foreach (bool english in new[] { false, true })
             {

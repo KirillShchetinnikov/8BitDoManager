@@ -25,6 +25,7 @@
                           Foreground="{DynamicResource Ink}" FontWeight="SemiBold"/>
                 <TextBlock x:Name="Heading" FontWeight="Bold" FontSize="23" Foreground="{DynamicResource Ink}"/>
             </DockPanel>
+            <CheckBox x:Name="LayerEnable" Margin="0,6,0,0" Foreground="{DynamicResource Ink}"/>
             <TextBlock x:Name="Explanation" Margin="0,6,0,14" Style="{DynamicResource Hint}" TextWrapping="Wrap"/>
         </StackPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
