@@ -30,6 +30,7 @@ public partial class MacroWindow : Window
         usbKey = key;
         this.profiles = profiles;
         InitializeComponent();
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         if (owner.IsLoaded) Owner = owner;
         Resources.MergedDictionaries.Add(owner.Resources);
         Title = Heading.Text = T("Редактор макросов", "Macro editor");

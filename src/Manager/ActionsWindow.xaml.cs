@@ -28,6 +28,7 @@ public partial class ActionsWindow : Window
         this.routes = routes;
         Settings = settings;
         InitializeComponent();
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         if (owner.IsLoaded) Owner = owner;
         foreach (var key in new[] { "Page", "Card", "Ink", "Tint", "Line", "Accent", "OnAccent", "Muted", "Panel", "Hint" })
             Resources[key] = owner.FindResource(key);

@@ -16,6 +16,7 @@ internal static partial class Program
     // Explicit Windows integration test. Address only this window, with no keyboard connected to the test.
     private static async Task ChromeAsync()
     {
+        App.ConfigureRendering();
         var window = new MainWindow(new(), () => [], (_, _) => throw new InvalidOperationException(), save: _ => { })
         {
             ShowInTaskbar = false, ShowActivated = false, Width = 900, Height = 650,
