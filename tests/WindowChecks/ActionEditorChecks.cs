@@ -126,9 +126,15 @@ internal static partial class Program
                 macro.Times.Text = "2";
                 Verify(macro.Build().Value == "Repeat 2\nWait 123\nKeys Ctrl+C\nKeys Ctrl+V", "replace and move a step");
                 macro.CheckDraft(macro.Build());
+                var encoded = MacroCompiler.Compile(macro.Build(), 233, "Test");
+                Verify(encoded.Count == 9 && encoded.Hex.StartsWith("010200090F7B0083E00081060001060003E000"),
+                    "USB counts down, up and pause");
+                var f13 = MacroCompiler.Compile(new(ActionKind.Macro, "Keys F13"), 233, "F13");
+                Verify(f13.Hex == "01010002816800016800" && f13.Decode()[1] == MacroEvent.Key(104, false),
+                    "F13 macro round trip");
                 try { macro.CheckDraft(new(ActionKind.Macro, "Command echo test")); throw new Exception("Unsafe draft"); }
                 catch (InvalidDataException) { }
-                var maxDraft = new SoftwareAction(ActionKind.Macro, string.Join("\n", Enumerable.Repeat("Keys A", 200)));
+                var maxDraft = new SoftwareAction(ActionKind.Macro, string.Join("\n", Enumerable.Repeat("Keys A", 100)));
                 macro.CheckDraft(maxDraft);
                 try { macro.CheckDraft(maxDraft with { Value = maxDraft.Value + "\nWait 1" }); throw new Exception("Oversized draft"); }
                 catch (InvalidDataException) { }

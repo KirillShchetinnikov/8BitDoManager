@@ -39,7 +39,7 @@ public partial class MacroWindow : Window
         Delete.ToolTip = T("Удалить", "Remove");
         LoadDraft.Content = T("Открыть файл", "Open file");
         SaveDraft.Content = T("Черновик USB…", "USB draft…");
-        SaveDraft.ToolTip = T("Только файл на ПК. До 200 шагов Keys и Wait.", "Local file only. Up to 200 Keys and Wait steps.");
+        SaveDraft.ToolTip = T("Только файл на ПК. До 200 событий HID, включая отпускания.", "Local file only. Up to 200 HID events including releases.");
         Rows.ItemsSource = steps;
         Kind.ItemsSource = Enum.GetValues<ActionKind>().Where(k => k is not (ActionKind.Macro or ActionKind.IfApp or ActionKind.Repeat)).ToArray();
         Kind.SelectedIndex = 0;
@@ -53,7 +53,9 @@ public partial class MacroWindow : Window
     private void Read(string source, bool hardware)
     {
         var macro = new SoftwareAction(ActionKind.Macro, source);
-        if (hardware) CheckDraft(macro);
+        if (hardware) macro.Validate(profiles); // Older local drafts can exceed the wire limit.
+        if (hardware && macro.Steps().Any(s => s.Kind is not (ActionKind.Repeat or ActionKind.Keys or ActionKind.Wait)))
+            throw new InvalidDataException("USB · Keys / Wait");
         var parsed = macro.Steps();
         Times.Text = parsed.FirstOrDefault(s => s.Kind == ActionKind.Repeat)?.Value ?? "1";
         AppName.Text = parsed.FirstOrDefault(s => s.Kind == ActionKind.IfApp)?.Value ?? "";
@@ -200,9 +202,7 @@ public partial class MacroWindow : Window
     internal void CheckDraft(SoftwareAction macro)
     {
         macro.Validate(profiles);
-        var body = macro.Steps().Where(s => s.Kind != ActionKind.Repeat).ToArray();
-        if (body.Length > 200 || body.Any(s => s.Kind is not (ActionKind.Keys or ActionKind.Wait)))
-            throw new InvalidDataException((string)SaveDraft.ToolTip);
+        MacroCompiler.Compile(macro, BitDo.Devices.Keys108.SuperA, "Draft");
     }
 
     private const string Filter = "Retro 108 (*.8bdmacro)|*.8bdmacro";
