@@ -19,6 +19,15 @@ internal static partial class Offline
             first.Profile.Source.State.Profile == "" && first.Profile.Settings.Assignments.Count == 0 &&
             first.Profile.Source.State.Responses.SequenceEqual(source.State.Responses) && source.State.Profile == "",
             "name an empty keyboard locally without rewriting the capture");
+        var exported = Path.Combine(folder, "portable.profile.json");
+        await store.ExportAsync(first, exported, default);
+        var other = new LocalProfiles(Path.Combine(folder, "import"));
+        var imported = await other.ImportAsync(exported, default);
+        var duplicate = await other.DuplicateAsync(imported, "Copy", false, default);
+        var renamed = await other.DuplicateAsync(duplicate, "Renamed", true, default);
+        Check(!File.Exists(duplicate.Path) && File.Exists(imported.Path) && (await other.ListAsync()).Count == 2 &&
+            BackupFile.Digest(renamed.Profile!.Source) == BackupFile.Digest(source), "portable profile copy and rename preserve capture");
+        await ExpectAsync<ProfileExistsException>("import cannot overwrite", () => other.ImportAsync(exported, default));
         var before = await File.ReadAllTextAsync(first.Path);
         await ExpectAsync<ProfileExistsException>("case-insensitive duplicate cannot overwrite a profile",
             () => store.CreateAsync("основной", source with { State = configured }));

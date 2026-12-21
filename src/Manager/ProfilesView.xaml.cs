@@ -37,6 +37,11 @@ public partial class ProfilesView : UserControl
         live = current;
         Title.Text = T("Профили", "Profiles");
         LocalNote.Text = T("Только на компьютере · Без записи в клавиатуру", "On this PC only · No keyboard writes");
+        ImportFile.Content = T("Импорт профиля…", "Import profile…");
+        OtherName.ToolTip = T("Новое имя для копии или переименования", "New name for copy or rename");
+        CopyFile.Content = T("Копировать", "Copy");
+        RenameFile.Content = T("Переименовать", "Rename");
+        ExportFile.Content = T("Экспорт…", "Export…");
         NewButton.Content = T("＋  Новый профиль", "＋  New profile");
         SavedLabel.Text = T("Сохранённые", "Saved profiles");
         EmptyList.Text = T("Здесь появятся созданные профили.", "Your saved profiles will appear here.");
@@ -197,6 +202,8 @@ public partial class ProfilesView : UserControl
             T("До 30 символов. Изменения из черновика не включаются.",
               "Up to 30 characters. Draft changes are excluded.");
         NameHint.SetResourceReference(TextBlock.ForegroundProperty, invalid || duplicate ? "Accent" : "Muted");
+        FileTools.Visibility = Show(Selected?.Profile != null);
+        ImportFile.IsEnabled = FileTools.IsEnabled = store != null && !saving && !loading && !reading;
         NewButton.IsEnabled = Saved.IsEnabled = !saving && !loading;
         Sources.IsEnabled = !loading && !saving && !reading && Sources.Items.Count > 0;
         ProfileName.IsEnabled = !saving;
@@ -271,6 +278,46 @@ public partial class ProfilesView : UserControl
             _ => T("Для сверки не хватает данных USB. Повторите чтение по F5.",
                    "USB data is incomplete. Press F5 to read again.")
         };
+    }
+
+    private async void ManageFile(object sender, RoutedEventArgs e)
+    {
+        if (store == null || loading || reading || saving) return;
+        var selected = Selected;
+        const string filter = "8BitDo Profile|*.profile.json";
+        saving = true;
+        UpdateActions();
+        try
+        {
+            ProfileEntry result;
+            if (sender == ImportFile)
+            {
+                var open = new Microsoft.Win32.OpenFileDialog { Filter = filter };
+                if (open.ShowDialog(Window.GetWindow(this)) != true) return;
+                result = await store.ImportAsync(open.FileName, lifetime);
+            }
+            else if (selected?.Profile == null) return;
+            else if (sender == ExportFile)
+            {
+                var save = new Microsoft.Win32.SaveFileDialog { Filter = filter, FileName = "Retro108.profile.json" };
+                if (save.ShowDialog(Window.GetWindow(this)) != true) return;
+                await store.ExportAsync(selected, save.FileName, lifetime);
+                Message(T("Профиль экспортирован.", "Profile exported."), "Online");
+                return;
+            }
+            else result = await store.DuplicateAsync(selected, OtherName.Text, sender == RenameFile, lifetime);
+            entries = await store.ListAsync(lifetime);
+            BindProfiles(result.Path);
+            OtherName.Clear();
+            Message(T("Профиль сохранён.", "Profile saved."), "Online");
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (FileError(ex) || ex is ArgumentException)
+        {
+            Message(T("Проверьте файл и уникальность имени. Существующие файлы не заменяются.",
+                "Check the file and unique name. Existing files are never replaced."), "Accent");
+        }
+        finally { saving = false; Render(); }
     }
 
     private async void NameKey(object sender, KeyEventArgs e)

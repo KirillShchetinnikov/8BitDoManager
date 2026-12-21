@@ -17,6 +17,7 @@
             </Grid.ColumnDefinitions>
             <Border Style="{DynamicResource Panel}" Padding="10">
                 <DockPanel>
+                    <Button DockPanel.Dock="Top" x:Name="ImportFile" Click="ManageFile" Margin="0,0,0,6"/>
                     <Button DockPanel.Dock="Top" x:Name="NewButton" Margin="0,0,0,14" Click="NewProfile"/>
                     <TextBlock DockPanel.Dock="Top" x:Name="SavedLabel" Style="{DynamicResource Hint}" Margin="9,0,0,9"/>
                     <Grid>
@@ -33,6 +34,14 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="Details">
                     <StackPanel>
                         <TextBlock x:Name="Heading" Margin="20,14,20,0" TextWrapping="Wrap" FontSize="20" FontWeight="SemiBold"/>
+                        <StackPanel x:Name="FileTools" Margin="20,10,20,0">
+                            <TextBox x:Name="OtherName" MaxLength="30" Padding="8,5" FontSize="15"/>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="CopyFile" Click="ManageFile"/>
+                                <Button x:Name="RenameFile" Click="ManageFile"/>
+                                <Button x:Name="ExportFile" Click="ManageFile"/>
+                            </WrapPanel>
+                        </StackPanel>
                         <StackPanel x:Name="Editor" Margin="20,12,20,0">
                             <TextBlock x:Name="SourceLabel" Style="{DynamicResource Hint}" Margin="0,0,0,5"/>
                             <ComboBox x:Name="Sources" Height="40" SelectionChanged="SelectSource"

@@ -73,6 +73,43 @@ public sealed class LocalProfiles(string folder)
         return new(path, saved);
     }
 
+    public async Task<LocalProfile> VerifyAsync(ProfileEntry entry, CancellationToken token)
+    {
+        if (entry.Profile == null || entry.Path != PathFor(entry.Profile.Name))
+            throw new InvalidDataException("Profile path.");
+        var saved = await OpenAsync(entry.Path, token).ConfigureAwait(false);
+        if (CheckedJson.Digest(saved) != CheckedJson.Digest(entry.Profile))
+            throw new InvalidDataException("Profile changed.");
+        return saved;
+    }
+
+    public async Task<ProfileEntry> DuplicateAsync(ProfileEntry entry, string name, bool rename, CancellationToken token)
+    {
+        var original = await VerifyAsync(entry, token).ConfigureAwait(false);
+        var created = await CreateAsync(name, original.Source, token).ConfigureAwait(false);
+        if (rename)
+        {
+            // Publish and verify first. On interruption both copies may remain.
+            await VerifyAsync(entry, token).ConfigureAwait(false);
+            File.Delete(entry.Path);
+        }
+        return created;
+    }
+
+    public async Task ExportAsync(ProfileEntry entry, string path, CancellationToken token)
+    {
+        var profile = await VerifyAsync(entry, token).ConfigureAwait(false);
+        await CheckedJson.SaveAsync(path, profile, token).ConfigureAwait(false);
+    }
+
+    public async Task<ProfileEntry> ImportAsync(string path, CancellationToken token)
+    {
+        var profile = await CheckedJson.OpenAsync<LocalProfile>(path, token).ConfigureAwait(false);
+        if (profile.CreatedAt == default || LocalProfile.ValidName(profile.Name) != profile.Name)
+            throw new InvalidDataException("Invalid profile.");
+        return await CreateAsync(profile.Name, profile.Source, token).ConfigureAwait(false);
+    }
+
     internal static Task<LocalProfile> OpenFileAsync(string path, CancellationToken token = default)
     {
         var full = Path.GetFullPath(path);
