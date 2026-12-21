@@ -26,11 +26,17 @@ internal static partial class Program
                 }
 #endif
                 if (args is ["--chrome"]) await ChromeAsync();
+                else if (args is ["--audio-read"])
+                {
+                    Console.WriteLine($"Playback: {SystemAudio.Count(0)}, capture: {SystemAudio.Count(1)}");
+                    if (SystemAudio.Count(1) > 0) { _ = SystemAudio.Muted(); Console.WriteLine("Read mute state"); }
+                }
                 else if (args is ["--preview", var folder]) await PreviewAsync(folder);
                 else if (args is ["--profiles-preview", var profiles]) await ProfilesAsync(profiles);
                 else
                 {
                     PressChecks();
+                    await SoftwareChecks();
                     LayoutChecks();
                     await KeyboardAsync(args is ["--keyboard-preview", var output] ? output : null);
                     await OfflineAsync();

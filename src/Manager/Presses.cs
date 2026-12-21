@@ -19,6 +19,7 @@ internal sealed class Presses(Func<ButtonGesture, bool> bound, Action<ButtonGest
     private readonly Dictionary<int, Down> down = [];
     private readonly Dictionary<int, long> waiting = [];
     internal bool Pending => down.Count != 0 || waiting.Count != 0;
+    internal bool Tracking(int slot) => down.ContainsKey(slot) || waiting.ContainsKey(slot);
     internal void Reset() { down.Clear(); waiting.Clear(); }
 
     private void Fire(ButtonGesture trigger)

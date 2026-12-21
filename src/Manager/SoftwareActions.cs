@@ -1,0 +1,165 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using System.Windows.Input;
+
+namespace BitDo.Manager;
+
+internal enum ActionKind { Keys, App, Open, Site, Command, Text, Window, Media, Mic, Audio, Macro, Profile, Home, Wait }
+
+internal sealed record SoftwareAction(ActionKind Kind, string Value)
+{
+    internal static readonly string[] Windows = ["Minimize", "Maximize", "Restore", "Left", "Right", "Close"];
+    internal static readonly string[] Media = ["PlayPause", "Next", "Previous", "Stop", "Mute", "VolumeUp", "VolumeDown"];
+    internal static readonly string[] Mic = ["Toggle", "Mute", "Unmute"];
+    internal static readonly string[] Audio = ["NextOutput", "PreviousOutput", "NextInput", "PreviousInput"];
+
+    internal static string[] Options(ActionKind kind) => kind switch
+    {
+        ActionKind.Window => Windows, ActionKind.Media => Media, ActionKind.Mic => Mic, ActionKind.Audio => Audio, _ => []
+    };
+
+    internal static int[] KeyCodes(string text)
+    {
+        var parts = text.Split('+', StringSplitOptions.TrimEntries);
+        int[] codes = parts.Select(part => part.ToUpperInvariant() switch
+        {
+            "CTRL" => 0x11, "ALT" => 0x12, "SHIFT" => 0x10, "WIN" => 0x5B,
+            "ENTER" => 13, "ESC" => 27, "BACKSPACE" => 8, "DEL" => 46,
+            _ when part.Length == 1 && char.IsAsciiDigit(part[0]) => part[0],
+            _ when part.Length != 0 && char.IsAsciiLetter(part[0]) && Enum.TryParse<Key>(part, true, out var key)
+                && Enum.IsDefined(key) => KeyInterop.VirtualKeyFromKey(key),
+            _ => 0
+        }).ToArray();
+        if (codes.Length > 5 || codes.Any(v => v is <= 0 or >= 255) || codes.Distinct().Count() != codes.Length ||
+            codes.SkipLast(1).Any(v => v is not (0x10 or 0x11 or 0x12 or 0x5B)))
+            throw new InvalidDataException("Ctrl+Shift+A");
+        return codes;
+    }
+
+    internal (string Path, string Json) Service()
+    {
+        var parts = Value.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2 || !Regex.IsMatch(parts[0], @"\A[a-z0-9_]+\.[a-z0-9_]+\z"))
+            throw new InvalidDataException("light.toggle {\"entity_id\":\"light.desk\"}");
+        using var data = JsonDocument.Parse(parts[1]);
+        if (data.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("JSON object");
+        return ("api/services/" + parts[0].Replace('.', '/'), parts[1]);
+    }
+
+    internal SoftwareAction[] Steps()
+    {
+        if (Kind != ActionKind.Macro) return [this];
+        return Value.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line =>
+        {
+            var fields = line.Split(' ', 2);
+            if (fields.Length != 2 || !Enum.GetNames<ActionKind>().Contains(fields[0], StringComparer.OrdinalIgnoreCase) ||
+                !Enum.TryParse<ActionKind>(fields[0], true, out var kind) || kind == ActionKind.Macro)
+                throw new InvalidDataException("Keys Ctrl+C\nWait 200\nKeys Ctrl+V");
+            return new SoftwareAction(kind, fields[1]);
+        }).ToArray();
+    }
+
+    internal void Validate(IReadOnlyCollection<string> profiles)
+    {
+        if (!Enum.IsDefined(Kind) || string.IsNullOrEmpty(Value) || Value.Contains('\0') ||
+            Kind != ActionKind.Text && string.IsNullOrWhiteSpace(Value)) throw new InvalidDataException(Kind.ToString());
+        var choices = Options(Kind);
+        if (choices.Length != 0 && !choices.Contains(Value)) throw new InvalidDataException(string.Join(", ", choices));
+        switch (Kind)
+        {
+            case ActionKind.Keys: KeyCodes(Value); break;
+            case ActionKind.Open:
+            case ActionKind.App:
+                if (!Path.IsPathFullyQualified(Value) ||
+                    Kind == ActionKind.App && !Value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException(@"C:\Program Files\…");
+                break;
+            case ActionKind.Site:
+                if (!Uri.TryCreate(Value, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
+                    throw new InvalidDataException("https://…");
+                break;
+            case ActionKind.Wait:
+                if (!int.TryParse(Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                    out var ms) || ms < 0) throw new InvalidDataException("Wait 200");
+                break;
+            case ActionKind.Macro:
+                foreach (var step in Steps()) step.Validate(profiles);
+                break;
+            case ActionKind.Profile:
+                if (!profiles.Contains(Value)) throw new InvalidDataException("Profile");
+                break;
+            case ActionKind.Home: Service(); break;
+        }
+    }
+}
+
+internal sealed record Rule(string Profile, ButtonGesture Gesture, SoftwareAction Action);
+
+internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] Rules)
+{
+    internal static ActionSettings Empty => new("Default", ["Default"], []);
+    internal SoftwareAction? Find(ButtonGesture gesture) =>
+        Rules.FirstOrDefault(r => r.Profile == Active && r.Gesture == gesture)?.Action;
+
+    internal ActionSettings Edit(ButtonGesture gesture, SoftwareAction? action)
+    {
+        var updated = Rules.Where(r => r.Profile != Active || r.Gesture != gesture).ToList();
+        if (action != null) updated.Add(new(Active, gesture, action));
+        return this with { Rules = updated.ToArray() };
+    }
+
+    internal void Validate()
+    {
+        if (!Profiles.Contains(Active) || Profiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Profiles.Length ||
+            Profiles.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > 64 || p.Trim() != p || p.Any(char.IsControl)) ||
+            Rules.Any(r => r == null) || Rules.DistinctBy(r => (r.Profile, r.Gesture)).Count() != Rules.Length)
+            throw new InvalidDataException("Profile");
+        foreach (var rule in Rules)
+        {
+            var g = rule.Gesture;
+            if (!Profiles.Contains(rule.Profile) || !Enum.IsDefined(g.Press) || g.Key is < 13 or > 22 ||
+                (g.Press == Press.Chord ? g.Other <= g.Key || g.Other > 22 : g.Other != 0) ||
+                rule.Action == null || rule.Action.Kind == ActionKind.Wait)
+                throw new InvalidDataException("Gesture");
+            rule.Action.Validate(Profiles);
+        }
+    }
+}
+
+internal sealed class ActionStore(string path)
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true, RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, AllowDuplicateProperties = false,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    internal ActionSettings Load()
+    {
+        if (!File.Exists(path)) return ActionSettings.Empty;
+        var data = JsonSerializer.Deserialize<ActionSettings>(File.ReadAllBytes(path), Options) ??
+            throw new InvalidDataException("JSON");
+        data.Validate();
+        return data;
+    }
+
+    internal void Save(ActionSettings settings)
+    {
+        settings.Validate();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(file, settings, Options);
+                file.Flush(true);
+            }
+            File.Move(temp, path, true);
+        }
+        finally { File.Delete(temp); }
+    }
+}
