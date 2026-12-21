@@ -17,6 +17,8 @@ public class KeyMappingPlan
             Keys108.SuperB or 0x04 or 0x58 or 0xE4 => value == 0x6800,
             _ => false
         };
+    public bool ReadbackTested => Key == Keys108.SuperA && Before == null && !Original.MacroKeys.Contains(Key) &&
+        After is { Type: 7, Value: 0x06E0 } or { Type: 12, Value: 0xCD } or { Type: 1, Value: 1 };
     public ProfilePreview Expected { get; }
 
     public KeyMappingPlan(HidDevice device, KeyboardState original, byte key, ushort usage)

@@ -12,6 +12,8 @@ public partial class KeyboardView : UserControl
     private sealed record Choice(string Name, string Shortcut, DraftAction Action);
     private readonly Dictionary<int, KeyButton> keys = [];
     private readonly KeyboardDraft draft = new();
+    private static readonly byte[] ComboKeys = Keys108.Remappable.Where(key => key < 0xE0)
+        .Concat(Enumerable.Range(0x68, 12).Select(i => (byte)i)).ToArray();
     private Presentation ui = new(false);
     private KeyboardState? state;
     private KeyboardState? displayed;
@@ -27,6 +29,9 @@ public partial class KeyboardView : UserControl
     public KeyboardView()
     {
         InitializeComponent();
+        Modifier.ItemsSource = Enumerable.Range(0xE0, 8).Select(i => Keys108.Usage((byte)i)).ToArray();
+        ComboKey.ItemsSource = ComboKeys.Select(Keys108.Usage).ToArray();
+        Modifier.SelectedIndex = ComboKey.SelectedIndex = 0;
         Board.Children.Add(new Housing(false) { Width = Board.Width, Height = Board.Height });
         Pads.Children.Add(new Housing(true) { Width = Pads.Width, Height = Pads.Height });
         foreach (var cap in RetroLayout.Board.Concat(RetroLayout.External))
@@ -58,6 +63,7 @@ public partial class KeyboardView : UserControl
     internal void BeginReading()
     {
         state = null;
+        SaveKey.IsEnabled = RestoreUsb.IsEnabled = WinLock.IsEnabled = TabLock.IsEnabled = F4Lock.IsEnabled = false;
         Options.IsOpen = false;
         Choose.IsEnabled = false;
         ReleaseKeys();
@@ -88,6 +94,9 @@ public partial class KeyboardView : UserControl
         AutomationProperties.SetName(Fold, (string)Fold.ToolTip);
         CurrentLabel.Text = bluetooth && displayed != null ? T("В кеше", "Cached") : T("На клавиатуре", "On keyboard");
         Undo.Content = T("↶  Отменить", "↶  Undo");
+        AddCombo.Content = T("Выбрать", "Choose");
+        AutomationProperties.SetName(Modifier, T("Модификатор", "Modifier"));
+        AutomationProperties.SetName(ComboKey, T("Вторая клавиша", "Second key"));
         Choices.ItemsSource = DraftAction.Choices.Select(a => new Choice(a.Title(ui), a.Shortcut, a)).ToArray();
         Render();
         return discarded;
@@ -123,6 +132,7 @@ public partial class KeyboardView : UserControl
             var plan = PlanFor(code);
             DraftLabel.Text = plan == null ? T("В черновике", "Draft") : plan.UsbTested
                 ? T("Черновик · проверено по USB", "Draft · USB tested")
+                : plan.ReadbackTested ? T("Черновик · проверена запись", "Draft · write tested")
                 : T("Черновик · без проверки USB", "Draft · USB untested");
             ChoiceText.Text = !Choose.IsEnabled ? "—" : plan is { After: null }
                 ? T("По умолчанию", "Default") : edit?.Title(ui) ?? T("Выбрать действие", "Choose action");
@@ -150,6 +160,11 @@ public partial class KeyboardView : UserControl
     {
         if (!Choose.IsEnabled) return;
         var action = Changes.GetValueOrDefault((byte)selected);
+        if (action is { Type: 7 } && (byte)action.Usage is >= 0xE0 and <= 0xE7)
+        {
+            Modifier.SelectedIndex = (byte)action.Usage - 0xE0;
+            ComboKey.SelectedIndex = Array.IndexOf(ComboKeys, (byte)(action.Usage >> 8));
+        }
         Choices.SelectedItem = Choices.Items.Cast<Choice>().FirstOrDefault(item => item.Action == action) ?? Choices.Items[0];
         Options.IsOpen = true;
         Choices.ScrollIntoView(Choices.SelectedItem);
@@ -160,6 +175,15 @@ public partial class KeyboardView : UserControl
     private void ChooseItem(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBoxItem { DataContext: Choice item }) Apply(item);
+    }
+
+    internal void Accept(KeyboardState verified) => draft.Accept(verified);
+
+    private void ApplyCombo(object sender, RoutedEventArgs e)
+    {
+        if (Modifier.SelectedIndex < 0 || ComboKey.SelectedIndex < 0) return;
+        var action = DraftAction.Combo((byte)(0xE0 + Modifier.SelectedIndex), ComboKeys[ComboKey.SelectedIndex]);
+        Apply(new Choice(action.Title(ui), action.Shortcut, action));
     }
 
     private void ChoiceKey(object sender, KeyEventArgs e)
@@ -178,6 +202,7 @@ public partial class KeyboardView : UserControl
         Choose.Focus();
         Render();
         Changed?.Invoke();
+        WriteHint.BringIntoView();
     }
 
     private void UndoSelected(object sender, RoutedEventArgs e)

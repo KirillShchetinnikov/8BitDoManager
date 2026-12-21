@@ -5,6 +5,29 @@ internal static partial class Offline
     private static async Task CheckUsbSettingsAsync(Func<BackupHistory> history)
     {
         const byte key = Keys108.SuperA;
+        var empty = await new SimulatedKeyboard { NoOtherKeys = true }.ProfileAsync();
+        int slots = 0;
+        foreach (byte id in Keys108.Remappable.Where(id => id < 234))
+        {
+            foreach (var action in new Assignment[]
+            {
+                new(id, 7, 0x04E2), new(id, 12, 0xB5), new(id, 12, 0xB6), new(id, 12, 0xCD),
+                new(id, 12, 0xE2), new(id, 12, 0xE9), new(id, 12, 0xEA),
+                new(id, 1, 1), new(id, 1, 2), new(id, 1, 4)
+            })
+            {
+                var keyboard = new SimulatedKeyboard { NoOtherKeys = true, TrialKey = id };
+                using var wire = new ProbeHid(keyboard);
+                var edit = new UsbChange(id, action);
+                var assigned = edit.Target(empty);
+                var reset = new UsbChange(id, null);
+                await UsbReport.ExchangeAsync(wire, edit.Report(assigned), "test", default);
+                await UsbReport.ExchangeAsync(wire, reset.Report(reset.Target(assigned)), "test", default);
+                if (!wire.Changes.SequenceEqual([action, null])) throw new Exception($"USB mapping {id} {action.Hex}");
+            }
+            slots++;
+        }
+        Check(slots == 103, "103 keys × 10 shortcut, media and mouse mappings with reset on simulated HID");
         UsbChange[] changes =
         [
             new(key, new(key, 7, 0x06E0)), new(key, new(key, 12, 0xCD)), new(key, new(key, 1, 1)),

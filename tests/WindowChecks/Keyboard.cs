@@ -113,6 +113,7 @@ internal static partial class Program
             "restoring default Esc and Pause does not create a mapping");
         Click(window.ClearDraft);
         Pick(233, "F13");
+        Verify(!view.SaveKey.IsEnabled && !view.WinLock.IsEnabled, "unnamed profile is draft only");
         Verify(view.DraftLabel.Text == "Черновик · проверено по USB" &&
             view.SuperA is { HasChange: true, Before: null } trial && trial.Device == device &&
             trial.Expected.Assignments.SequenceEqual([new Assignment(233, 7, 0x6800)]) &&
@@ -149,6 +150,17 @@ internal static partial class Program
         Verify(prefs.ExternalCollapsed && !prefs.Dark && view.Modules.Visibility == Visibility.Collapsed &&
             view.Changes.ContainsKey(240), "collapsing K1-K8 preserves edits and saves local preference");
         await Shot("compact", 800, 570);
+        var scroll = (ScrollViewer)view.Content;
+        surface.Measure(new Size(800, 570));
+        surface.Arrange(new Rect(0, 0, 800, 570));
+        surface.UpdateLayout();
+        scroll.ScrollToEnd();
+        surface.UpdateLayout();
+        var bottom = view.F4Lock.TranslatePoint(new Point(view.F4Lock.ActualWidth, view.F4Lock.ActualHeight), scroll);
+        Verify(bottom.Y <= scroll.ActualHeight && bottom.X <= scroll.ActualWidth &&
+            view.SaveKey.TranslatePoint(new Point(), scroll).Y >= 0, "USB controls fit the scrolled compact window");
+        await Shot("compact-usb", 800, 570);
+        scroll.ScrollToTop();
         await window.LoadAsync(true, manual: true);
         Verify((await history.ListAsync()).First().Copy!.State.Assignments.Count == 0 &&
             view.Changes.Count == 3, "manual backup excludes all draft assignments");
@@ -166,6 +178,46 @@ internal static partial class Program
         Verify(view.Changes.Count == 2 && view.Modules.Visibility == Visibility.Visible, "refresh keeps edits");
         Click(window.ClearDraft);
         Verify(view.Changes.Count == 0 && !view.Undo.IsEnabled, "undo all");
+        state = Sample(true);
+        await window.LoadAsync(true);
+        Pick(233, "▶Ⅱ");
+        Verify(view.SaveKey.IsEnabled && view.SuperA?.After == new Assignment(233, 12, 0xCD) &&
+            view.WinLock.IsEnabled && view.WinLock.Content.ToString() == "✓ Win" &&
+            view.TabLock.Content.ToString() == "○ Alt+Tab" && view.F4Lock.Content.ToString() == "✓ Alt+F4",
+            "media code and live USB lock states");
+        Pick(233, "RMB");
+        Verify(view.SuperA?.After == new Assignment(233, 1, 2), "mouse button mapping");
+        Pick(233, "↺");
+        Verify(view.SuperA is { After: null } && view.SaveKey.IsEnabled, "reset occupied slot");
+        Click(view.Choose);
+        view.Modifier.SelectedIndex = 2;
+        view.ComboKey.SelectedIndex = 0;
+        Click(view.AddCombo);
+        Verify(view.SuperA?.After == new Assignment(233, 7, 0x04E2), "custom Alt+A combination");
+        Pick(240, "F13");
+        Verify(!view.SaveKey.IsEnabled, "external buttons stay draft only");
+        Pick(233, "F14");
+        var pendingPath = Path.Combine(history.Folder, "Manager.pending");
+        await File.WriteAllTextAsync(pendingPath, "{}");
+        await window.LoadAsync(true);
+        Verify(view.RestoreUsb.IsEnabled && !view.SaveKey.IsEnabled && !view.WinLock.IsEnabled,
+            "pending journal offers explicit recovery and blocks all new edits");
+        File.Delete(pendingPath);
+        await window.LoadAsync(true);
+        int confirmations = 0;
+        foreach (byte bit in new byte[] { 0, 1, 2, 4 })
+            await window.ChangeUsbAsync(bit, prompt => { confirmations++; return false; },
+                _ => throw new Exception("write on cancellation"));
+        Verify(confirmations == 4 && view.SaveKey.IsEnabled, "all changes require explicit confirmation");
+        await window.ChangeUsbAsync(0, prompt => prompt.Contains("Super A") && prompt.Contains("F14"), edit =>
+        {
+            Verify(edit == new UsbChange(233, new(233, 7, 0x6900)) && !view.SaveKey.IsEnabled,
+                "confirmed editor change only sends selected key");
+            return Task.FromResult(state = Sample(true, 0x6900));
+        });
+        Verify(view.Changes.Keys.SequenceEqual(new byte[] { 240 }) && !view.SaveKey.IsEnabled,
+            "verified save preserves other draft keys");
+        Click(window.ClearDraft);
         state = Sample(true);
         await window.LoadAsync(true);
         view.Actions.IsChecked = true;

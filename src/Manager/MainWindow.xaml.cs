@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         this.read = read;
         this.readBluetooth = readBluetooth ?? BluetoothReader.ReadAsync;
         this.history = history;
+        usb = history == null ? null : new UsbSettings(history);
         this.profiles = profiles;
         this.save = save ?? (value => value.Save());
         settings = preferences;
@@ -60,6 +61,12 @@ public partial class MainWindow : Window
         lighting = new KeyLighting(LayoutView);
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
+        LayoutView.SaveKey.Click += async (_, _) => await ChangeUsbAsync(0);
+        LayoutView.WinLock.Click += async (_, _) => await ChangeUsbAsync(1);
+        LayoutView.TabLock.Click += async (_, _) => await ChangeUsbAsync(2);
+        LayoutView.F4Lock.Click += async (_, _) => await ChangeUsbAsync(4);
+        LayoutView.RestoreUsb.Click += async (_, _) => await ChangeUsbAsync(null);
+        Closing += (_, e) => { if (writing) e.Cancel = true; };
         LayoutView.Fold.Click += (_, _) =>
         {
             settings = settings with { ExternalCollapsed = !settings.ExternalCollapsed };
@@ -253,7 +260,6 @@ public partial class MainWindow : Window
 
     private void Render()
     {
-        ReadOnlyLabel.Text = T("Только чтение", "Read only");
         UpdateCaption();
         Backups.SetContext(ui, current, busy);
         Profiles.SetContext(ui, current, busy, MultipleKeyboards);

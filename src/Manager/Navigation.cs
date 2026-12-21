@@ -66,6 +66,7 @@ public partial class MainWindow
 
     private void RenderDraft()
     {
+        RenderUsb();
         int count = LayoutView.Changes.Count;
         DraftTitle.Text = T("Черновик", "Draft");
         DraftCount.Text = count.ToString();
