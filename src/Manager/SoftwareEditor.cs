@@ -36,6 +36,7 @@ public partial class MainWindow
         software.ProfileChanged += _ => ShowStatus();
         software.Finished += error =>
         {
+            if (error != null) Log("Action failed", error);
             actionError = error == null ? null : error.GetType().Name + " · " + error.Message;
             ShowStatus();
         };

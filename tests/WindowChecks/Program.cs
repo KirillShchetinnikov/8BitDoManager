@@ -25,7 +25,9 @@ internal static partial class Program
                     return;
                 }
 #endif
-                if (args is ["--wheel-usb"]) await WheelProbe.RunAsync();
+                if (args is ["--online-catalog"]) await OnlineCatalogCheck();
+                else if (args is ["--maintenance-preview", var outputFolder]) await MaintenancePreview(outputFolder);
+                else if (args is ["--wheel-usb"]) await WheelProbe.RunAsync();
                 else if (args is ["--chrome"]) await ChromeAsync();
                 else if (args is ["--audio-read"])
                 {
@@ -37,6 +39,7 @@ internal static partial class Program
                 else if (args is ["--profiles-preview", var profiles]) await ProfilesAsync(profiles);
                 else
                 {
+                    await MaintenanceChecks();
                     BatteryChecks();
                     await DiagnosticsAsync(null);
                     KeyTestChecks();
@@ -186,6 +189,12 @@ internal static partial class Program
         fail = false;
         await DeviceChangedAsync(hwnd, () => window.Mappings.Items.Count == 11);
         Verify(reads == 3 && window.Mappings.Items.Count == 11, "reconnect");
+        PostMessage(hwnd, 0x0218, 4, 0);
+        PostMessage(hwnd, 0x0218, 18, 0);
+        PostMessage(hwnd, 0x0218, 7, 0);
+        for (int i = 0; i < 100 && reads == 3; i++) await Task.Delay(25);
+        await Task.Delay(500);
+        Verify(reads == 4 && window.RefreshButton.IsEnabled, "resume rereads unchanged USB path once");
         window.Close();
 
         var english = new MainWindow(new(Dark: true, English: true), () => devices, Read);

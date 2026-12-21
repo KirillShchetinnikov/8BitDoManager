@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace BitDo.Manager;
 
-internal sealed record Preferences(bool Dark = false, bool English = false, bool ExternalCollapsed = false)
+internal sealed record Preferences(bool Dark = false, bool English = false, bool ExternalCollapsed = false,
+    bool ToTray = false, bool StartHidden = false, int LogLevel = 0)
 {
     private static readonly string FileName = Path.Combine(AppContext.BaseDirectory, "8BitDoManager.settings.json");
 

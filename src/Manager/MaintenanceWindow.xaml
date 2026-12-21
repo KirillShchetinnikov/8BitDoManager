@@ -1,0 +1,72 @@
+<Window x:ClassModifier="internal" x:Class="BitDo.Manager.MaintenanceWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="704" Height="706" MinWidth="530" MinHeight="430" WindowStartupLocation="CenterOwner"
+    FontSize="15" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}">
+    <Window.Resources>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Margin" Value="0,6"/>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="Border" x:Key="Section">
+            <Setter Property="Background" Value="{DynamicResource Card}"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="18">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+            <Button x:Name="Confirm" DockPanel.Dock="Right" Click="Save" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+            <Button x:Name="Dismiss" DockPanel.Dock="Right" IsCancel="True" Margin="0,0,8,0"/>
+            <TextBlock x:Name="Status" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock x:Name="StartupTitle" FontSize="18" FontWeight="SemiBold"/>
+                        <CheckBox x:Name="Login"/>
+                        <CheckBox x:Name="HiddenStart"/>
+                        <CheckBox x:Name="TrayClose"/>
+                        <DockPanel Margin="0,6,0,0">
+                            <Button x:Name="OpenLog" DockPanel.Dock="Right" Click="ShowLog"/>
+                            <TextBlock x:Name="LogLabel" Margin="0,0,12,0"/>
+                            <ComboBox x:Name="Level" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="CheckApp" DockPanel.Dock="Right" Click="CheckRelease"/>
+                            <TextBlock x:Name="AppVersion" FontSize="18" FontWeight="SemiBold"/>
+                        </DockPanel>
+                        <TextBlock x:Name="ReleaseResult" Margin="0,6,0,0"/>
+                        <Button x:Name="OpenRelease" Click="ShowRelease" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="CheckFirmware" DockPanel.Dock="Right" Click="CheckCatalog"/>
+                            <TextBlock x:Name="FirmwareTitle" FontSize="18" FontWeight="SemiBold"/>
+                        </DockPanel>
+                        <TextBlock x:Name="Comparison" Margin="0,6,0,8"/>
+                        <ComboBox x:Name="Versions" Height="32" VerticalContentAlignment="Center" SelectionChanged="SelectVersion"/>
+                        <TextBlock x:Name="Notes" Margin="0,10"/>
+                        <WrapPanel>
+                            <Button x:Name="Download" IsEnabled="False" Click="Archive"/>
+                            <Button x:Name="OpenArchive" Margin="8,0,0,0" Click="ShowFolder"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="ArchiveResult" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

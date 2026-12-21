@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         profiles: new LocalProfiles(Path.Combine(AppContext.BaseDirectory, "Profiles")))
     {
         SetupBattery();
+        SetupMaintenance();
     }
 
     internal MainWindow(Preferences preferences, Func<IReadOnlyList<HidDevice>> discover,
@@ -76,7 +77,15 @@ public partial class MainWindow : Window
         LayoutView.TabLock.Click += async (_, _) => await ChangeUsbAsync(2);
         LayoutView.F4Lock.Click += async (_, _) => await ChangeUsbAsync(4);
         LayoutView.RestoreUsb.Click += async (_, _) => await ChangeUsbAsync(null);
-        Closing += (_, e) => { if (writing) e.Cancel = true; };
+        Closing += (_, e) =>
+        {
+            if (writing) e.Cancel = true;
+            else if (!Exiting && settings.ToTray && tray != null)
+            {
+                e.Cancel = true;
+                Hide();
+            }
+        };
         LayoutView.Fold.Click += (_, _) =>
         {
             settings = settings with { ExternalCollapsed = !settings.ExternalCollapsed };
@@ -94,7 +103,7 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => UpdateLighting();
         Loaded += async (_, _) => await LoadAsync(true);
         Closed += (_, _) => { debounce.Stop(); lifetime.Cancel(); StopActions(); InputSource.Disable(); };
-        debounce.Tick += async (_, _) => { debounce.Stop(); await LoadAsync(false); };
+        debounce.Tick += async (_, _) => { debounce.Stop(); await ReconnectAsync(); };
         InputBindings.Add(new KeyBinding(NavigationCommands.Refresh, Key.F5, ModifierKeys.None));
         CommandBindings.Add(new CommandBinding(NavigationCommands.Refresh, Refresh));
     }
@@ -105,7 +114,7 @@ public partial class MainWindow : Window
 
     private void UpdateLighting()
     {
-        bool ready = !busy && !MultipleKeyboards && !lifetime.IsCancellationRequested && device != null &&
+        bool ready = !suspended && !resumePending && !busy && !MultipleKeyboards && !lifetime.IsCancellationRequested && device != null &&
             (bluetooth != null || state != null);
         bool onTestPage = ready && Diagnostics.Visibility == Visibility.Visible;
         if (!onTestPage || IsActive) finishTest.Stop();
@@ -136,6 +145,7 @@ public partial class MainWindow : Window
 
     private nint OnWindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
+        if (message == 0x0218) PowerChanged((int)wParam); // WM_POWERBROADCAST
         if (message == 0x00FF) InputSource.Receive(lParam); // WM_INPUT, foreground or explicit background registration
         // WM_DEVICECHANGE, DBT_DEVNODES_CHANGED. Coalesce multiple notifications from composite devices.
         if (message == 0x0219 && wParam == 7)
@@ -154,6 +164,7 @@ public partial class MainWindow : Window
 
     internal async Task LoadAsync(bool force, bool manual = false)
     {
+        if (suspended) return;
         if (polling != null) await polling.Task;
         if (loading) { pending = true; return; }
         if (lifetime.IsCancellationRequested) return;
@@ -227,9 +238,12 @@ public partial class MainWindow : Window
             if (pending && !token.IsCancellationRequested) { pending = false; debounce.Start(); }
         }
         if (token.IsCancellationRequested) return;
+        if (cacheError != null) Log("Profile cache failed", cacheError);
+        if (backupError != null) Log("Backup failed", backupError);
         if (device != found.FirstOrDefault() || problem != null) test = new();
         devices = found;
         device = found.FirstOrDefault();
+        Log(problem == null ? device == null ? "Disconnected" : "Connected" : "Read failed", problem);
         string? report = state?.Responses.LastOrDefault(r => r.Length == 66 && r.StartsWith("5406", StringComparison.Ordinal));
         RecordPower(bluetooth?.BatteryLevel ?? state?.BatteryEstimate, bluetooth?.Charge ?? ChargeState.Unknown,
             report == null ? null : Convert.ToByte(report.Substring(24, 2), 16));
@@ -299,6 +313,7 @@ public partial class MainWindow : Window
         UpdateCaption();
         Backups.SetContext(ui, current, busy);
         Profiles.SetContext(ui, current, busy, MultipleKeyboards);
+        ServiceButton.ToolTip = T("Обслуживание", "Maintenance");
         LanguageButton.Content = settings.English ? "RU" : "EN";
         LanguageButton.ToolTip = settings.English ? "Русский" : "English";
         ThemeButton.Content = settings.Dark ? "\uE706" : "\uE708";

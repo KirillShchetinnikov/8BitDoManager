@@ -86,7 +86,7 @@ public partial class MainWindow
 
     private async Task PollBatteryAsync()
     {
-        if (loading || busy || editingActions || writing || device is not { } target || MultipleKeyboards ||
+        if (suspended || resumePending || loading || busy || editingActions || writing || device is not { } target || MultipleKeyboards ||
             lifetime.IsCancellationRequested || !IsEnabled) return;
         if (state == null && bluetooth == null)
         {
@@ -113,7 +113,13 @@ public partial class MainWindow
         catch (Exception e) when (e is IOException or InvalidDataException or TimeoutException or OperationCanceledException
             or System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException)
         {
-            if (!token.IsCancellationRequested) RecordPower(null, ChargeState.Unknown);
+            if (!token.IsCancellationRequested)
+            {
+                Log("Battery read failed", e);
+                RecordPower(null, ChargeState.Unknown);
+                resumePending = true;
+                debounce.Start();
+            }
         }
         finally
         {

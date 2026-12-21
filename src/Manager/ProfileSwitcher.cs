@@ -79,11 +79,12 @@ public partial class MainWindow
         bool macros = actions && settings.Rules.Any(r => r.Action.Kind == ActionKind.Macro);
         if (batteryLog == null && settings.Profiles.Length < 2 && !macros) return;
         var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add(T("Открыть", "Open"), null, (_, _) => RestoreManager());
+        menu.Items.Add(T("Обслуживание", "Maintenance"), null, OpenMaintenance);
         if (batteryLog != null)
             menu.Items.Add(T("Диагностика", "Diagnostics"), null, (_, _) =>
             {
-                WindowState = WindowState.Normal;
-                Activate();
+                RestoreManager();
                 Navigate(DiagnosticsButton, new RoutedEventArgs());
             });
         foreach (var name in actions ? settings.Profiles : Array.Empty<string>())
@@ -97,6 +98,13 @@ public partial class MainWindow
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(T("Остановить действия", "Stop actions"), null, (_, _) => software.Stop());
         }
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(T("Выход", "Exit"), null, (_, _) =>
+        {
+            if (writing || !IsEnabled || OwnedWindows.Count != 0) return;
+            Exiting = true;
+            Close();
+        });
         menu.Opening += (_, _) =>
         {
             foreach (var item in menu.Items.OfType<Forms.ToolStripMenuItem>().Where(i => i.Tag is string))
@@ -107,6 +115,6 @@ public partial class MainWindow
             Text = TrayText, ContextMenuStrip = menu,
             Icon = BatteryIcon(), Visible = true
         };
-        tray.DoubleClick += (_, _) => { WindowState = WindowState.Normal; Activate(); };
+        tray.DoubleClick += (_, _) => RestoreManager();
     }
 }
