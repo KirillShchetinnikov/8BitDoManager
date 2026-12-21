@@ -62,7 +62,7 @@ public static class WindowsHid
         if (!device.CanRead) throw new NotSupportedException(device.Model);
         token.ThrowIfCancellationRequested();
         using var stream = OpenVerified(device, FileShare.ReadWrite);
-        return await Retro108.ReadAsync(stream, token, device.IsReceiver).ConfigureAwait(false);
+        return await Retro108.ReadAsync(stream, token, device.IsReceiver, details: device.Revision == 0x114).ConfigureAwait(false);
     }
 
     // GENERIC_READ | GENERIC_WRITE is required even for HID queries. Validate the

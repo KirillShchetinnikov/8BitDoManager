@@ -236,8 +236,8 @@ public partial class BackupsView : UserControl
         };
         Status.SetResourceReference(TextBlock.ForegroundProperty, comparison.Status == Compatibility.Match ? "Online" : "Muted");
         var warnings = new List<string>();
-        if (comparison.HasMacros) warnings.Add(T("Для макросов известны только клавиши, без шагов.",
-                                                 "Only macro keys are available, without steps."));
+        if (comparison.HasMacros) warnings.Add(T("Макросы восстанавливаются отдельно от назначений.",
+                                                 "Macros are restored separately from mappings."));
         if (comparison.HasUnknownSettings) warnings.Add(T("Есть неизвестные назначения или флаги.",
                                                           "Some actions or flags are unknown."));
         Caution.Text = string.Join(" ", warnings);

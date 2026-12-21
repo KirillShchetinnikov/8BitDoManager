@@ -353,6 +353,7 @@ public partial class MainWindow : Window
         Profile.ToolTip = Profile.Text;
         Locks.Text = profile == null ? "—" : ui.Locks(profile.Locks);
         Macros.Text = profile == null ? "—" : profile.MacroKeys.Count == 0 ? T("Нет макросов", "No macros") :
+            profile.MacroData != null ? string.Join(", ", profile.MacroData.Select(m => $"{Keys108.Name(m.Key)} · {m.Name} ({m.Count})")) :
             string.Join(", ", profile.MacroKeys.Select(Keys108.Name));
         string? warning = problem switch
         {

@@ -52,7 +52,9 @@ public sealed class BackupComparison
         foreach (var key in left.Keys.Union(right.Keys).Order())
             if (left.GetValueOrDefault(key) != right.GetValueOrDefault(key))
                 yield return new(Field.Assignment, key);
-        if (!live.MacroKeys.Order().SequenceEqual(saved.MacroKeys.Order())) yield return new(Field.Macros);
+        if (!live.MacroKeys.Order().SequenceEqual(saved.MacroKeys.Order()) ||
+            !(live.MacroData ?? []).OrderBy(m => m.Key).SequenceEqual((saved.MacroData ?? []).OrderBy(m => m.Key)))
+            yield return new(Field.Macros);
     }
 
     // No transport, commands, firmware or HID reports are part of the preview.

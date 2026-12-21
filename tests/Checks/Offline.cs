@@ -30,6 +30,7 @@ internal static partial class Offline
 
     public static async Task RunAsync()
     {
+        await CheckMacroReading();
         var usb = Usb;
         Check(usb.CanRead && usb.UsbRevision == "1.14" && !new HidDevice[]
         {
@@ -192,8 +193,8 @@ internal static partial class Offline
                 return ValueTask.CompletedTask;
             }
             if (bytes.Length != 33 || bytes[0] != 0x52 || bytes[3..].ContainsAnyExcept((byte)0) ||
-                bytes[1] is not (0x06 or 0x80 or 0x81 or 0x82 or 0x83 or 0x88) ||
-                (bytes[1] == 0x83 ? !Keys108.IsKnown(bytes[2]) : bytes[2] != 0))
+                bytes[1] is not (0x06 or 0x80 or 0x81 or 0x82 or 0x83 or 0x84 or 0x86 or 0x88) ||
+                (bytes[1] is 0x83 or 0x84 or 0x86 ? !Keys108.IsKnown(bytes[2]) : bytes[2] != 0))
                 throw new Exception("Unsafe request");
             Sent.Add(Convert.ToHexString(bytes[..3]));
             return ValueTask.CompletedTask;

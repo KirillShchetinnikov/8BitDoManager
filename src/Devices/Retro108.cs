@@ -17,6 +17,9 @@ public sealed record KeyboardState(string Profile, byte Locks,
     // Omit this field in existing captures so their format-1 digest stays identical.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public byte? DirectKey { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<HardwareMacro>? MacroData { get; init; }
 }
 
 public sealed record Assignment(byte Key, byte Type, uint Value)
@@ -29,10 +32,10 @@ public sealed record Assignment(byte Key, byte Type, uint Value)
 internal sealed class Retro108(Stream stream, CancellationToken token, bool receiver)
 {
     private readonly List<string> responses = [];
-    private enum Query : byte { Battery = 0x06, Profile = 0x80, Index = 0x81, Macros = 0x82, Mapping = 0x83, Locks = 0x88 }
+    private enum Query : byte { Battery = 0x06, Profile = 0x80, Index = 0x81, Macros = 0x82, Mapping = 0x83, MacroName = 0x84, MacroValue = 0x86, Locks = 0x88 }
 
     public static async Task<KeyboardState> ReadAsync(Stream stream, CancellationToken token, bool receiver = false,
-        byte? directKey = null)
+        byte? directKey = null, bool details = false)
     {
         if (directKey is byte key && (receiver || !Keys108.IsKnown(key) || Keys108.Buttons.Contains(key)))
             throw new InvalidDataException("Invalid direct key query.");
@@ -40,7 +43,7 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
-            return await new Retro108(stream, limit.Token, receiver).ReadProfileAsync(directKey);
+            return await new Retro108(stream, limit.Token, receiver).ReadProfileAsync(directKey, details && !receiver);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -50,7 +53,7 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
 
     private async Task<byte[]> QueryAsync(Query command, byte key = 0)
     {
-        if (command == Query.Mapping ? !Keys108.IsKnown(key) :
+        if (command is Query.Mapping or Query.MacroName or Query.MacroValue ? !Keys108.IsKnown(key) :
             key != 0 || command is not (Query.Battery or Query.Profile or Query.Index or Query.Macros or Query.Locks))
             throw new InvalidDataException("Unsupported HID request.");
 
@@ -87,12 +90,12 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         if (receiver && report is [0x54, 0xE4, 2, ..] && !report.AsSpan(3).ContainsAnyExcept((byte)0))
             throw new ReceiverOfflineException();
         if (report[0] != 0x54 || report[1] != (byte)command ||
-            (command == Query.Mapping && report[2] != key))
+            (command is Query.Mapping or Query.MacroName or Query.MacroValue && report[2] != key))
             throw new InvalidDataException($"HID 0x{(byte)command:X2} / 0x{key:X2}");
         return report;
     }
 
-    private async Task<KeyboardState> ReadProfileAsync(byte? directKey)
+    private async Task<KeyboardState> ReadProfileAsync(byte? directKey, bool details)
     {
         // The receiver alone can enumerate without a keyboard. Require the paired 5209
         // to identify itself. The B2 version command would identify the receiver instead.
@@ -106,6 +109,9 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         string profile = await ReadNameAsync();
         byte locks = (await QueryAsync(Query.Locks))[2];
         var macros = await ReadMacrosAsync();
+        List<HardwareMacro> dataSet = [];
+        if (details)
+            foreach (byte key in macros) dataSet.Add(await ReadMacroAsync(key));
         var assignments = new List<Assignment>();
         var index = await ReadIndexAsync();
         // Verify all ten accessory buttons directly, even with an empty mapping index.
@@ -135,7 +141,7 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         token.ThrowIfCancellationRequested();
         return new(profile, locks, assignments.AsReadOnly(), macros.AsReadOnly(), firmware, estimate)
         {
-            Responses = responses.AsReadOnly(), DirectKey = directKey
+            Responses = responses.AsReadOnly(), DirectKey = directKey, MacroData = dataSet.Count == 0 ? null : dataSet.AsReadOnly()
         };
     }
 
@@ -210,6 +216,39 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
             report = await ReceiveAsync(Query.Index);
         }
         throw new InvalidDataException("HID 0x81");
+    }
+
+    private async Task<HardwareMacro> ReadMacroAsync(byte key)
+    {
+        async Task<byte[]> Collect(Query query, int capacity, int max)
+        {
+            bool name = query == Query.MacroName;
+            List<byte> bytes = [];
+            var report = await QueryAsync(query, key);
+            while (true)
+            {
+                int more = report[name ? 4 : 3];
+                int size = report[name ? 3 : 6];
+                if (more > 1 || size > capacity || (more == 1 && size != capacity) ||
+                    (!name && (size == 0 || BinaryPrimitives.ReadUInt16LittleEndian(report.AsSpan(4)) != bytes.Count)) ||
+                    bytes.Count + size > max)
+                    throw new InvalidDataException($"HID {query} / {key:X2}");
+                bytes.AddRange(report.AsSpan(name ? 5 : 7, size));
+                if (more == 0) return bytes.ToArray();
+                report = await ReceiveAsync(query, key);
+            }
+        }
+
+        var label = await Collect(Query.MacroName, 28, 84);
+        var data = await Collect(Query.MacroValue, 26, 624);
+        if (data.Length < 4 || data[3] is 0 or > 200) throw new InvalidDataException("Macro header");
+        int length = 4 + data[3] * 3;
+        if (data.Length < length || data.Length - length >= 26 || data.AsSpan(length).ContainsAnyExcept((byte)0))
+            throw new InvalidDataException("Macro payload");
+        string name;
+        try { name = new UnicodeEncoding(true, false, true).GetString(label).TrimEnd('\0'); }
+        catch (DecoderFallbackException ex) { throw new InvalidDataException("Macro name", ex); }
+        return new(key, name, Convert.ToHexString(data.AsSpan(0, length)));
     }
 
     private async Task<List<byte>> ReadMacrosAsync()
