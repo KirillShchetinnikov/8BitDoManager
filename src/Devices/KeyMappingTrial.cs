@@ -23,6 +23,8 @@ internal sealed class KeyMappingTrial(KeyMappingPlan plan, BackupHistory history
     // Let the operator check the physical button only after a full readback.
     internal Task<TrialResult> ApplyAsync(CancellationToken token = default) => StepAsync(true, token);
 
+    internal Task<TrialResult> UndoAsync(CancellationToken token) => StepAsync(false, token, undoOnly: true);
+
     internal static Task<TrialResult> RestoreAsync(KeyMappingPlan plan, BackupHistory history, IKeyMappingSession session,
         (string Path, Backup Copy) source, CancellationToken token)
     {
@@ -33,11 +35,12 @@ internal sealed class KeyMappingTrial(KeyMappingPlan plan, BackupHistory history
         return new KeyMappingTrial(plan, history, session) { original = source, restoring = true }.RunAsync(token);
     }
 
-    private async Task<TrialResult> StepAsync(bool pause, CancellationToken token)
+    private async Task<TrialResult> StepAsync(bool pause, CancellationToken token, bool undoOnly = false)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            if (undoOnly && original == null) return TrialResult.ViewOnly;
             if (result.HasValue) return result.Value;
             var step = await RunOrResumeAsync(pause, token).ConfigureAwait(false);
             if (step != TrialResult.Applied) result = step;

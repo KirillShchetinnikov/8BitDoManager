@@ -9,6 +9,14 @@ public class KeyMappingPlan
     public byte Key { get; }
     public Assignment? After { get; }
     public bool HasChange => Before != After;
+    // Only transitions from the default slot that were physically tested on Retro 108.
+    public bool UsbTested => Before == null && !Original.MacroKeys.Contains(Key) &&
+        After is { Type: 7, Value: var value } && (value & 255) == 0 && Key switch
+        {
+            Keys108.SuperA => value is >= 0x6800 and <= 0x7300,
+            Keys108.SuperB or 0x04 or 0x58 or 0xE4 => value == 0x6800,
+            _ => false
+        };
     public ProfilePreview Expected { get; }
 
     public KeyMappingPlan(HidDevice device, KeyboardState original, byte key, ushort usage)
