@@ -154,6 +154,8 @@ if (args is ["--discover"] or ["--read"])
                 continue;
             }
             Console.WriteLine($"Firmware={state.Firmware ?? "?"}, battery estimate={state.BatteryEstimate?.ToString() ?? "?"}");
+            var battery = state.Responses.LastOrDefault(report => report.StartsWith("5406", StringComparison.Ordinal));
+            if (battery is { Length: 66 }) Console.WriteLine($"06[12]={battery.Substring(24, 2)}");
             Console.WriteLine($"Profile length={state.Profile.Length}, locks={state.Locks:X2}, mappings={state.Assignments.Count}, macros={state.MacroKeys.Count}");
             foreach (var a in state.Assignments) Console.WriteLine($"{Keys108.Name(a.Key)} {a.Hex}");
         }

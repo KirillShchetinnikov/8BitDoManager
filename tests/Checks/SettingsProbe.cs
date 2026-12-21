@@ -7,7 +7,7 @@ internal static class SettingsProbe
     {
         if (mode != "volume")
         {
-            Console.WriteLine("Погасите ♥. actions — три временных назначения Super A, locks — три блокировки с возвратом, restore — возврат по журналу.");
+            Console.WriteLine("Погасите ♥. actions — три временных назначения Super A, locks — три блокировки с возвратом, selection — Super A → F13 и три блокировки по одной с возвратом из копии, restore — возврат по журналу.");
             Console.WriteLine($"Для подтверждения введите USB {mode}");
             if (Console.IsInputRedirected || Console.IsOutputRedirected || Console.ReadLine() != $"USB {mode}")
                 throw new OperationCanceledException("USB trial cancelled.");
@@ -27,6 +27,14 @@ internal static class SettingsProbe
         }
         if (settings.NeedsRecovery || baseline.Assignments.Any(a => a.Key == Keys108.SuperA))
             throw new InvalidOperationException("Unfinished operation or Super A already in use.");
+        if (mode == "selection")
+        {
+            if (baseline.Locks != 0 || baseline.Assignments.Count != 0 || baseline.MacroKeys.Count != 0 ||
+                settings.CanUndo || File.Exists(Path.Combine(history.Folder, "SuperA", "SuperA.pending")))
+                throw new InvalidOperationException("Need an empty profile and no previous undo.");
+            await CheckSelectionAsync(device, baseline);
+            return;
+        }
         if (mode == "volume")
         {
             using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
@@ -70,6 +78,56 @@ internal static class SettingsProbe
             if (final.Firmware != baseline.Firmware || BackupComparison.Differences(baseline, final).Any())
                 throw new InvalidDataException("Final profile mismatch.");
             Console.WriteLine("Restored and verified.");
+        }
+    }
+
+    private static async Task CheckSelectionAsync(HidDevice device, KeyboardState baseline)
+    {
+        const byte key = Keys108.SuperA;
+        UsbChange[] trials = [new(key, new(key, 7, 0x6800)), new(0, null, 1), new(0, null, 2), new(0, null, 4)];
+        var history = new BackupHistory(Path.Combine("Backups", "Selection"));
+        var settings = new UsbSettings(history);
+        if (settings.NeedsRecovery) throw new InvalidOperationException("Selection recovery pending.");
+        var copy = await history.SaveCheckpointAsync(Backup.Capture(device, baseline, DateTimeOffset.UtcNow, true));
+        Console.WriteLine($"Original: {copy.Path}");
+        foreach (var trial in trials)
+        {
+            Change[] selection = [trial.Key == 0 ? new(Field.Lock, trial.LockBit) : new(Field.Assignment, key)];
+            var target = trial.Target(baseline);
+            // The synthetic target still has the old 81 index. Only plan from a fresh read.
+            var reverse = trial.Key == 0 ? trial : new UsbChange(key, null);
+            if (BackupComparison.Differences(baseline, reverse.Target(target)).Any())
+                throw new InvalidDataException("Invalid reverse plan.");
+            bool saved = false, returning = false;
+            try
+            {
+                await settings.SaveAsync(device, baseline, trial, default);
+                saved = true;
+                await Task.Delay(750);
+                var actual = await WindowsHid.ReadAsync(device, default);
+                if (BackupComparison.Differences(target, actual).Any()) throw new InvalidDataException("Delayed readback.");
+                Console.WriteLine($"Confirmed locks={actual.Locks} Super A={actual.Assignments.SingleOrDefault()?.Hex}");
+                var original = await BackupFile.OpenVerifiedAsync(copy.Path, copy.Copy, default);
+                if (UsbSettings.PlanProfile(device, actual, original, selection).Length != 1)
+                    throw new InvalidDataException("Invalid selection.");
+                returning = true;
+                await settings.ApplyProfileAsync(device, actual, original, default, selection);
+            }
+            finally
+            {
+                // Only undo the setup step. Never replay a failed selective restore.
+                if (!returning && (settings.NeedsRecovery || saved))
+                {
+                    var current = await WindowsHid.ReadAsync(device, default);
+                    if (settings.NeedsRecovery || !BackupComparison.Differences(target, current).Any())
+                        await settings.RestoreAsync(device, current, default);
+                }
+            }
+            await Task.Delay(750);
+            var final = await WindowsHid.ReadAsync(device, default);
+            if (final.Firmware != baseline.Firmware || BackupComparison.Differences(baseline, final).Any())
+                throw new InvalidDataException("Final profile mismatch.");
+            Console.WriteLine($"Restored {selection[0]} and verified.");
         }
     }
 }
