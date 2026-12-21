@@ -52,6 +52,9 @@ internal static partial class Offline
         internal Reports ProfileReports()
         {
             var name = Encoding.BigEndianUnicode.GetBytes(Name);
+            byte[][] pages = name.Length == 0 ? [Packet(0x80)] :
+                name.Chunk(29).Select((part, i) => Packet([0x80, (byte)part.Length,
+                    (byte)((i + 1) * 29 < name.Length ? 1 : 0), .. part])).ToArray();
             List<Assignment> keys = NoOtherKeys ? [] : [OrdinaryA, new(232, 1, 2), new(240, 7, 0x2900)];
             if (SuperA != null) keys.Add(SuperA);
             var index = keys.SelectMany(a => new[] { a.Key, a.Type }).ToArray();
@@ -63,7 +66,7 @@ internal static partial class Offline
                 tail[12]++;    // matching checksum
             }
             return new Reports([
-                Packet([0x80, (byte)name.Length, 0, .. name]), Packet(0x88, Flags), Packet(0x82, Macro),
+                .. pages, Packet(0x88, Flags), Packet(0x82, Macro),
                 Packet([0x81, .. index]),
                 .. keys.Select(a => Packet([0x83, a.Key, a.Type, .. BitConverter.GetBytes(a.Value)])),
                 .. Keys108.Buttons.Except(keys.Select(a => a.Key)).Select(key => Packet(0x83, key)),

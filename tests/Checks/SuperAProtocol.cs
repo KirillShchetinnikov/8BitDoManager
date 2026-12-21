@@ -12,44 +12,18 @@ internal static class SuperAProtocol
     internal static string? BlockReason(Backup snapshot)
     {
         var state = snapshot.State;
-        if (snapshot.Device is not { Vendor: 0x2DC8, Product: 0x5209, UsagePage: 0x8C, Usage: 1 })
-            return "Для пробы нужна проводная Retro 108 (5209).";
-        if (snapshot.Device.Revision != 0x0114 || state.Firmware != "1.1.5r")
-            return "Проба рассчитана на USB-ревизию 0114 и прошивку 1.1.5r.";
-        if (state.Responses.Count == 0 || state.Responses[^1].Length != 66 || Convert.FromHexString(state.Responses[^1]) is not
-            [0x54, 6, _, _, 0xC8, 0x2D, 9, 0x52, ..])
-            return "Не подтверждён последний ответ проводной Retro 108.";
-        if (state.MacroKeys.Count != 0) return "Не прочитаны шаги макросов.";
-        if (state.Locks > 7 || !state.Assignments.All(SuperATrial.KnownAction))
-            return "Есть неизвестные назначения или блокировки.";
+        var reason = ProfileNamePlan.CheckUsb(snapshot);
+        if (reason != null) return reason switch
+        {
+            ProfileNameStatus.WiredOnly => "Для пробы нужна проводная Retro 108 (5209).",
+            ProfileNameStatus.UnsupportedVersion => "Проба рассчитана на USB-ревизию 0114 и прошивку 1.1.5r.",
+            ProfileNameStatus.Macros => "Не прочитаны шаги макросов.",
+            ProfileNameStatus.UnknownSettings => "Есть неизвестные назначения, блокировки или дополнительные данные клавиш.",
+            _ => "Не удалось подтвердить ответы проводной Retro 108 и индекс назначений."
+        };
         if (state.Assignments.Any(a => a.Key == Keys108.SuperA && !CanEncode(a)))
             return "В исходном назначении Super A есть байт FF. Точный возврат не подтверждён.";
-        foreach (var response in state.Responses.Where(s => s.StartsWith("5483", StringComparison.Ordinal)))
-        {
-            // The firmware returns eight bytes per slot, not just type + uint32.
-            if (Convert.FromHexString(response).AsSpan(8, 3).ContainsAnyExcept((byte)0))
-                return "В записях клавиш есть дополнительные данные, которые нельзя восстановить.";
-        }
-        if (!IndexMatches(state)) return "Индекс назначений расходится с ответами по клавишам.";
         return null;
-    }
-
-    // 83 is also queried for buttons absent from 81. Refuse ambiguous readings even
-    // when the usual read-only view can show an assignment from the direct query.
-    private static bool IndexMatches(KeyboardState state)
-    {
-        var assignments = state.Assignments.ToDictionary(a => a.Key, a => a.Type);
-        foreach (var hex in state.Responses.Where(s => s.StartsWith("5481", StringComparison.Ordinal)))
-        {
-            var report = Convert.FromHexString(hex);
-            for (int i = 2; i < 32; i += 2)
-            {
-                if (report[i] == 0) return assignments.Count == 0 && !report.AsSpan(i).ContainsAnyExcept((byte)0);
-                if (!assignments.Remove(report[i], out byte type) || type != report[i + 1]) return false;
-            }
-            if (report[32] == 0) return assignments.Count == 0;
-        }
-        return false;
     }
 
     // Firmware 1.1.5r skips FF bytes when merging slots (0x885C).

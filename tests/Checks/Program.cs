@@ -1,5 +1,30 @@
 using BitDo.Devices;
 
+if (args is ["--profile-name"])
+{
+    await Offline.CheckProfileNameAsync();
+    return;
+}
+
+if (args is ["--profile-name-plan", _, ..] && args.Length <= 3)
+{
+    try
+    {
+        var profile = await LocalProfiles.OpenFileAsync(args[1]);
+        var reading = args.Length == 3 ? await BackupFile.OpenAsync(args[2]) : profile.Source;
+        Console.WriteLine("Автономная проверка файлов. Устройство не открывается.");
+        Console.WriteLine(ProfileNameProtocol.Describe(profile, reading));
+        if (ProfileNamePlan.Compare(profile, reading) is not (ProfileNameStatus.Ready or ProfileNameStatus.Matches))
+            Environment.ExitCode = 1;
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+    {
+        Console.Error.WriteLine($"Не удалось проверить профиль. {ex.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--super-a-usb" or "--super-a-restore"])
 {
 #if SUPER_A_USB_PROBE
@@ -58,6 +83,6 @@ if (args is ["--discover"] or ["--read"])
 if (args.Length == 0) await Offline.RunAsync();
 else
 {
-    Console.Error.WriteLine("Укажите --super-a или --super-a-plan <файл копии> для автономной проверки.");
+    Console.Error.WriteLine("Для автономной проверки укажите --super-a, --super-a-plan <копия>, --profile-name или --profile-name-plan <профиль> [копия].");
     Environment.ExitCode = 2;
 }

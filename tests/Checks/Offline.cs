@@ -114,6 +114,7 @@ internal static partial class Offline
             multi.Sent.Count == 32 && state.BatteryEstimate == null, "continuation reports and legacy name");
         await CheckBackupsAsync(usb, emptyState, populated, state);
         await CheckSuperAAsync();
+        await CheckProfileNameAsync();
         await CheckReceiverAsync(usb, bluetooth, buttons);
 
         await Reject<InvalidDataException>("short frame", [0x54, 0x80]);

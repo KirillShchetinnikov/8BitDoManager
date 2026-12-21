@@ -73,6 +73,12 @@ public sealed class LocalProfiles(string folder)
         return new(path, saved);
     }
 
+    internal static Task<LocalProfile> OpenFileAsync(string path, CancellationToken token = default)
+    {
+        var full = Path.GetFullPath(path);
+        return new LocalProfiles(Path.GetDirectoryName(full)!).OpenAsync(full, token);
+    }
+
     private async Task<LocalProfile> OpenAsync(string path, CancellationToken token)
     {
         var profile = await CheckedJson.OpenAsync<LocalProfile>(path, token).ConfigureAwait(false);
