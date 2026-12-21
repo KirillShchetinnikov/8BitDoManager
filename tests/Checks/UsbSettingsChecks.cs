@@ -4,6 +4,7 @@ internal static partial class Offline
 {
     private static async Task CheckUsbSettingsAsync(Func<BackupHistory> history)
     {
+        await CheckMacroOffsetsAsync();
         const byte key = Keys108.SuperA;
         var empty = await new SimulatedKeyboard { NoOtherKeys = true }.ProfileAsync();
         int slots = 0;
@@ -59,7 +60,7 @@ internal static partial class Offline
         Check(chunks[0][6] == 25 && chunks[1][6] == 24 && chunks[^1][3] == 0 &&
             chunks.SelectMany(c => c.Skip(7).Take(c[6])).SequenceEqual(Convert.FromHexString(longMacro.Hex)),
             "604 byte macro without dropped bytes");
-        foreach (int missing in new[] { 0, 1, 2, 3 })
+        foreach (int missing in new[] { 0, 1, 2, 3, 4 })
         {
             var board = new SimulatedKeyboard { NoOtherKeys = true };
             var copies = history();
@@ -77,7 +78,7 @@ internal static partial class Offline
             catch (IOException) when (missing != 0)
             {
                 Check(new UsbSettings(copies).NeedsRecovery, "macro recovery receipt");
-                if (missing == 2)
+                if (missing == 3)
                 {
                     try
                     {

@@ -163,8 +163,8 @@ public partial class MainWindow
             change = macroChange;
             detail = (change.RemoveMacro ? T("Удалить макрос", "Remove macro") : T("Записать макрос", "Write macro")) +
                 $" · {Keys108.Name(macro.Key)} · {macro.Name} · {macro.Count} HID\n" +
-                T("На устройстве проверено хранение короткого F13 на Super A. Остальные варианты экспериментальные.",
-                    "Only short F13 storage on Super A was tested on hardware. Other sequences are experimental.");
+                T("Запись макросов экспериментальная. Сброс смещения проверен только на имитации.",
+                    "Macro writing is experimental. The offset reset has only been tested in simulation.");
         }
         else if (bit == null)
         {

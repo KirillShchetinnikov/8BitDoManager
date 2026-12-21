@@ -21,6 +21,12 @@ internal static partial class Offline
         {
             token.ThrowIfCancellationRequested();
             var bytes = packet.Span;
+            if (bytes is [0x52, 0x76, 0xFF, ..] && bytes.Length == 33 &&
+                !bytes[3..].ContainsAnyExcept((byte)0))
+            {
+                ack = true;
+                return ValueTask.CompletedTask;
+            }
             if (bytes is [0x52, 0x74, 233, 6, 0, 0, 70, 0, 49, 0, 51, ..])
             {
                 label = Packet(0x84, 233, 6, 0, 0, 70, 0, 49, 0, 51);

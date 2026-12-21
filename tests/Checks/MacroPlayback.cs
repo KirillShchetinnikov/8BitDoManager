@@ -112,7 +112,7 @@ internal sealed partial class SuperASeries
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> packet, CancellationToken token = default)
         {
             if (packet.Span is [0x52, 0x74 or 0x76, ..])
-                Console.WriteLine($"SEND {packet.Span[1]:X2}");
+                Console.WriteLine($"SEND {packet.Span[1]:X2} {packet.Span[2]:X2}");
             return usb.WriteAsync(packet, token);
         }
 

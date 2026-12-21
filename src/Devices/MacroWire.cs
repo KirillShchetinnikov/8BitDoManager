@@ -36,12 +36,18 @@ internal static class MacroWire
             await UsbReport.ExchangeAsync(stream, [0x52, 0x77, macro.Key, (byte)macro.Count, .. new byte[29]], key, token);
             return;
         }
-        // Only the name and the final data report have an ACK.
+        // 1.1.5r F370 ignores the previous 76 offset even across a 77 clear.
+        // F4B8 handles FF before the duplicate check and sets that offset to FFFF.
+        // Do this once, before changing the name. Never retry a missing ACK.
+        check();
+        await UsbReport.ExchangeAsync(stream, [0x52, 0x76, 0xFF, .. new byte[30]], $"{key} · 76 FF", token);
+
+        // Within the transfer only the name and the final data report have an ACK.
         foreach (var frame in Frames(macro))
         {
             check();
             if (frame[1] == 0x74 || frame[3] == 0)
-                await UsbReport.ExchangeAsync(stream, frame, key, token);
+                await UsbReport.ExchangeAsync(stream, frame, $"{key} · {frame[1]:X2}", token);
             else
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
