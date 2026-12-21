@@ -180,7 +180,15 @@ internal static partial class Program
         Verify(view.Changes.Count == 0 && !view.Undo.IsEnabled, "undo all");
         state = Sample(true);
         await window.LoadAsync(true);
+        Click(view.Keys[232]);
+        Verify(view.UsbMacro.IsEnabled, "USB macro editor enabled for free Super B");
+        bool asked = false;
+        var f13Macro = HardwareMacro.Create(232, "F13", 1, [MacroEvent.Key(104, true), MacroEvent.Key(104, false)]);
+        await window.ChangeUsbAsync(null, prompt => { asked = prompt.Contains("Super B") && prompt.Contains("F13"); return false; },
+            _ => throw new Exception("macro write on cancellation"), new(232, null) { Macro = f13Macro });
+        Verify(asked, "USB macro confirmation identifies slot and name");
         Pick(233, "▶Ⅱ");
+        Verify(!view.UsbMacro.IsEnabled, "occupied mapping blocks macro");
         Verify(view.SaveKey.IsEnabled && view.SuperA?.After == new Assignment(233, 12, 0xCD) &&
             view.WinLock.IsEnabled && view.WinLock.Content.ToString() == "✓ Win" &&
             view.TabLock.Content.ToString() == "○ Alt+Tab" && view.F4Lock.Content.ToString() == "✓ Alt+F4",

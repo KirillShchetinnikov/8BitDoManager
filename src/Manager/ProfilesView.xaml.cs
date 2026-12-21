@@ -235,7 +235,7 @@ public partial class ProfilesView : UserControl
         Locks.Text = T("Блокировки · ", "Locks · ") + ui.Locks(state.Locks);
         Macros.Text = T("Клавиши макросов · ", "Macro keys · ") + (state.MacroKeys.Count == 0 ?
             T("Нет", "None") : string.Join(", ", state.MacroKeys.Select(Keys108.Name)));
-        Warning.Visibility = Show(state.MacroKeys.Count > 0);
+        Warning.Visibility = Show(state.MacroKeys.Count > 0 && state.MacroData == null);
         Warning.Text = T("Названия и шаги макросов не прочитаны.", "Macro names and steps were not read.");
         MappingsLabel.Text = T($"Назначения · {state.Assignments.Count}", $"Mappings · {state.Assignments.Count}");
         Mappings.ItemsSource = ui.Rows(state, false).Where(row => state.MacroKeys.Contains(row.Id) ||
@@ -268,8 +268,8 @@ public partial class ProfilesView : UserControl
                                              "Comparison requires a profile from a wired capture and a USB reading."),
             ProfileNameStatus.UnsupportedVersion => T("Для сверки нужны USB-ревизия 0114 и прошивка 1.1.5r.",
                                                        "Comparison requires USB revision 0114 and firmware 1.1.5r."),
-            ProfileNameStatus.Macros => T("Сверка неполная. Шаги макросов недоступны.",
-                                          "Comparison incomplete. Macro steps are unavailable."),
+            ProfileNameStatus.Macros => T("Для макросов используйте «Макросы USB» на вкладке «Клавиатура».",
+                                          "Use USB macros on the Keyboard tab for macros."),
             ProfileNameStatus.UnknownSettings => T("Обнаружены неизвестные назначения или блокировки.",
                                                    "Unknown mapping or lock data detected."),
             ProfileNameStatus.SettingsChanged => T("Назначения или блокировки отличаются от сохранённых. Проверьте раздел «Копии».",

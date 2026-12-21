@@ -3,6 +3,19 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Width="740" Height="600" MinWidth="660" MinHeight="540" WindowStartupLocation="CenterOwner"
     FontSize="15" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}">
+    <Window.Resources>
+        <DataTemplate x:Key="OptionText">
+            <TextBlock Text="{Binding}" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
+        </DataTemplate>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource Card}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
     <Border Padding="20" Background="{DynamicResource Page}">
     <DockPanel>
         <StackPanel DockPanel.Dock="Top">
@@ -21,13 +34,13 @@
             </DockPanel>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-            <DockPanel Margin="0,12,0,6">
-                <ComboBox x:Name="Kind" Width="136" SelectionChanged="ChangeKind"/>
+            <DockPanel x:Name="StepPanel" Margin="0,12,0,6">
+                <ComboBox ItemTemplate="{StaticResource OptionText}" x:Name="Kind" Width="136" SelectionChanged="ChangeKind"/>
                 <Button x:Name="Replace" DockPanel.Dock="Right" Margin="6,0,0,0" Click="Edit"/>
                 <Button x:Name="Add" DockPanel.Dock="Right" Click="Edit"/>
                 <Grid Margin="6,0">
                     <TextBox x:Name="Value"/>
-                    <ComboBox x:Name="Options"/>
+                    <ComboBox ItemTemplate="{StaticResource OptionText}" x:Name="Options"/>
                 </Grid>
             </DockPanel>
             <TextBlock x:Name="Status" Style="{DynamicResource Hint}" TextWrapping="Wrap" MinHeight="48" MaxHeight="64"/>
@@ -40,7 +53,9 @@
                 </StackPanel>
             </DockPanel>
         </StackPanel>
-        <DockPanel>
+        <Grid>
+        <ListBox x:Name="Events" Visibility="Collapsed" Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"/>
+        <DockPanel x:Name="StepList">
             <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
                 <Button x:Name="Up" Content="↑" Click="Move"/>
                 <Button x:Name="Down" Content="↓" Click="Move" Margin="0,6"/>
@@ -58,6 +73,7 @@
                 </ListBox.ItemTemplate>
             </ListBox>
         </DockPanel>
+        </Grid>
     </DockPanel>
     </Border>
 </Window>

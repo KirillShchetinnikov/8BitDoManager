@@ -146,6 +146,18 @@ internal static partial class Program
                 editor.Argument.Text = macro.Build().Value;
                 Verify(editor.Argument.Text.ReplaceLineEndings("\n") == "Keys Ctrl+C\nWait 200\nKeys Ctrl+V", "delete and insert");
                 macro.Close();
+                var hardware = new MacroWindow(owner, new Presentation(english), [], "Keys F13", 233);
+                hardware.AppName.Text = "F13";
+                Verify(hardware.PrepareUsb() == new UsbChange(233, null) { Macro = f13 } &&
+                    hardware.Kind.Items.Count == 2 && hardware.Count.Text.Contains("2 / 200"), "USB editor F13 and event count");
+                if (shots != null) await RenderWindowAsync(hardware, shots, english ? "usb-en" : "usb-ru", 740, 600);
+                hardware.ShowEvents(f13, false);
+                Verify(hardware.PrepareUsb().Macro == f13 && !hardware.PrepareUsb().RemoveMacro, "restore preview");
+                hardware.Close();
+                var stored = new MacroWindow(owner, new Presentation(english), [], "", 233, f13);
+                Verify(stored.PrepareUsb().RemoveMacro && stored.Events.Items.Count == 2, "remove only after preview");
+                if (shots != null) await RenderWindowAsync(stored, shots, english ? "stored-en" : "stored-ru", 740, 600);
+                stored.Close();
                 Click(editor.Assign);
                 editor.EnabledBox.IsChecked = true;
                 Verify(editor.Settings.Rules.Length == 2 && editor.Run && store.Load().Rules.Length == 0,

@@ -93,6 +93,25 @@ internal static partial class Offline
                 !BackupComparison.Differences(before, await board.ProfileAsync()).Any(), $"macro roundtrip lost ACK={missing}");
         }
 
+        var removalBoard = new SimulatedKeyboard { NoOtherKeys = true };
+        using (var wire = new ProbeHid(removalBoard))
+        {
+            var copies = history();
+            var managerUsb = new UsbSettings(copies);
+            var baseline = await removalBoard.ProfileAsync();
+            var added = await managerUsb.RunAsync(Usb, baseline, new(233, null) { Macro = macro }, wire, () => [Usb], default);
+            try
+            {
+                await managerUsb.RunAsync(Usb, added, new(233, null) { Macro = macro }, wire, () => [Usb], default);
+                throw new Exception("Adding an existing macro must never remove it");
+            }
+            catch (InvalidDataException) { Check(removalBoard.Macro == 233, "duplicate add preserves macro"); }
+            var removed = await managerUsb.RunAsync(Usb, added, new(233, null) { Macro = macro, RemoveMacro = true },
+                wire, () => [Usb], default);
+            var restored = await new UsbSettings(copies).RunAsync(Usb, removed, null, wire, () => [Usb], default);
+            Check(restored.MacroData?.Single() == macro, "restore deleted macro from checkpoint after restart");
+        }
+
         var batch = new SimulatedKeyboard();
         var desired = new SimulatedKeyboard { SuperA = F13, Flags = 2, Name = "Other" };
         var snapshot = Backup.Capture(Usb, await desired.ProfileAsync(), DateTimeOffset.UtcNow, false);

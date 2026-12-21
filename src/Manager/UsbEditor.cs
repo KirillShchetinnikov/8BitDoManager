@@ -14,6 +14,34 @@ public partial class MainWindow
     private bool UsbReady => !loading && !busy && !writing && usb != null && !MultipleKeyboards &&
         device != null && state != null && UsbSettings.Supported(device, state);
 
+    private bool MacroReady => !loading && !busy && !writing && usb != null && !MultipleKeyboards &&
+        device != null && state != null && UsbSettings.MacroSupported(device, state);
+
+    private async Task EditUsbMacroAsync()
+    {
+        if (!MacroReady || usb!.NeedsRecovery || state == null || editingActions) return;
+        var snapshot = state;
+        var connected = device;
+        byte key = (byte)LayoutView.Selected;
+        if (!Keys108.Buttons.Contains(key)) return;
+        editingActions = true;
+        ClearSwitcher();
+        StopActions();
+        UpdateLighting();
+        try
+        {
+            var editor = new MacroWindow(this, ui, [], "", key, snapshot.MacroData?.SingleOrDefault(m => m.Key == key));
+            if (editor.ShowDialog() == true && device == connected && state == snapshot && editor.Change != null)
+                await ChangeUsbAsync(null, macroChange: editor.Change);
+        }
+        finally
+        {
+            editingActions = false;
+            RefreshSwitcher();
+            UpdateLighting();
+        }
+    }
+
     private async Task WriteProfileAsync()
     {
         if (!UsbReady || usb!.NeedsRecovery || profiles == null || Profiles.Selected is not { Profile: { } profile } selected)
@@ -83,11 +111,17 @@ public partial class MainWindow
         var view = LayoutView;
         ReadOnlyLabel.Text = writing ? T("Проверка USB…", "Checking USB…") :
             recovery ? T("Восстановление", "Recovery") :
-            ready ? T("Запись по USB", "USB editing") : T("Только чтение", "Read only");
+            MacroReady ? T("Запись по USB", "USB editing") : T("Только чтение", "Read only");
         view.SaveKey.Content = T("Сохранить клавишу", "Save key");
         view.SaveKey.IsEnabled = available && plan != null && UsbSettings.CanSave(plan);
         view.RestoreUsb.Content = recovery ? T("Восстановить", "Recover") : T("Вернуть последнее", "Undo last save");
-        view.RestoreUsb.IsEnabled = ready && (recovery || usb!.CanUndo);
+        view.UsbMacro.Content = T("Макросы USB", "USB macros");
+        view.UsbMacro.ToolTip = T("Выберите свободную Super A, Super B или K1–K8 либо клавишу с макросом.",
+            "Select a free Super A, Super B or K1–K8, or a button with a macro.");
+        view.UsbMacro.IsEnabled = MacroReady && !recovery && Keys108.Buttons.Contains((byte)view.Selected) &&
+            !state!.Assignments.Any(a => a.Key == view.Selected) &&
+            (state.MacroKeys.Count < 8 || state.MacroKeys.Contains((byte)view.Selected));
+        view.RestoreUsb.IsEnabled = MacroReady && (recovery || usb!.CanUndo);
         view.LockTitle.Text = T("Блокировки", "Locks");
         void Lock(Button button, byte bit)
         {
@@ -104,23 +138,35 @@ public partial class MainWindow
         view.WriteHint.Text = writing ? T("Проверяю копию и профиль. Не отключайте USB.", "Checking backup and profile. Keep USB connected.") :
             recovery ? T("Операция прервалась. Подключите ту же клавиатуру к прежнему порту, погасите ♥ и нажмите «Восстановить».",
                 "Interrupted operation. Use the same keyboard and port, turn ♥ off and select Recover.") :
+            !ready && MacroReady ? T("Для просмотра или удаления выберите кнопку с макросом и нажмите «Макросы USB».",
+                "Select a macro button and open USB macros to view or remove it.") :
             !ready ? T("Для записи нужна одна Retro 108 по USB, прошивка 1.15 и именованный профиль без макросов с известными настройками.",
                 "Saving requires one wired Retro 108, firmware 1.15 and a named profile with known settings and no macros.") :
-            plan?.Key >= 234 ? T("K1–K8 доступны только в черновике.", "K1–K8 are draft only.") :
+            plan?.Key >= 234 ? T("Обычные назначения K1–K8 доступны только в черновике.", "K1–K8 mappings are draft only.") :
             plan != null && !view.SaveKey.IsEnabled ? T("Нельзя гарантировать возврат назначения.", "Cannot safely restore this mapping.") :
             T("Погасите ♥ перед записью. Сохраняется одна клавиша или блокировка. Для применения включите ♥.",
                 "Turn ♥ off before saving one key or lock. Turn ♥ on to use the profile.");
     }
 
     internal async Task ChangeUsbAsync(byte? bit, Func<string, bool>? confirm = null,
-        Func<UsbChange?, Task<KeyboardState>>? simulate = null)
+        Func<UsbChange?, Task<KeyboardState>>? simulate = null, UsbChange? macroChange = null)
     {
-        if (!UsbReady || usb == null || state == null || device == null) return;
+        bool Ready() => bit == null ? MacroReady : UsbReady;
+        if (!Ready() || usb == null || state == null || device == null) return;
         var snapshot = state;
         var connected = device;
         UsbChange? change = null;
         string detail;
-        if (bit == null)
+        if (macroChange?.Macro is { } macro)
+        {
+            if (usb.NeedsRecovery || bit != null) return;
+            change = macroChange;
+            detail = (change.RemoveMacro ? T("Удалить макрос", "Remove macro") : T("Записать макрос", "Write macro")) +
+                $" · {Keys108.Name(macro.Key)} · {macro.Name} · {macro.Count} HID\n" +
+                T("На устройстве проверено хранение короткого F13 на Super A. Остальные варианты экспериментальные.",
+                    "Only short F13 storage on Super A was tested on hardware. Other sequences are experimental.");
+        }
+        else if (bit == null)
         {
             if (!usb.NeedsRecovery && !usb.CanUndo) return;
             detail = usb.NeedsRecovery
@@ -150,7 +196,7 @@ public partial class MainWindow
               "A backup will be created before writing. Is ♥ off and do you want to proceed?");
         bool accepted = confirm?.Invoke(prompt) ?? MessageBox.Show(this, prompt, "8BitDo Manager",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
-        if (!accepted || !UsbReady || device != connected || state != snapshot) return;
+        if (!accepted || !Ready() || device != connected || state != snapshot) return;
 
         writing = loading = true;
         BeginReading();

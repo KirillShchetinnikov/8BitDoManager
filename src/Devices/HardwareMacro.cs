@@ -33,9 +33,11 @@ public sealed record HardwareMacro(byte Key, string Name, string Hex)
         return result;
     }
 
-    internal void ValidateWrite()
+    public void ValidateWrite()
     {
         var events = Decode();
+        try { new System.Text.UnicodeEncoding(true, false, true).GetByteCount(Name); }
+        catch (System.Text.EncoderFallbackException ex) { throw new InvalidDataException("Macro name", ex); }
         if (!Keys108.IsKnown(Key) || string.IsNullOrWhiteSpace(Name) || Name.Length > 14 ||
             Name.Any(char.IsControl) || Convert.FromHexString(Hex) is not [1, >= 1 and <= 99, 0, ..])
             throw new InvalidDataException("Macro header / name (1–14)");

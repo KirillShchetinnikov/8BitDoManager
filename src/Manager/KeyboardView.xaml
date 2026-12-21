@@ -171,6 +171,7 @@
             <StackPanel>
                 <WrapPanel>
                     <Button x:Name="SaveKey" Margin="0,3,8,3" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+                    <Button x:Name="UsbMacro" Margin="0,3,8,3" Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"/>
                     <Button x:Name="RestoreUsb" Margin="0,3,12,3" Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"/>
                     <TextBlock x:Name="LockTitle" Style="{DynamicResource Hint}" Margin="0,0,8,0"/>
                     <Button x:Name="WinLock" Margin="0,3,5,3" Padding="10,0"/>

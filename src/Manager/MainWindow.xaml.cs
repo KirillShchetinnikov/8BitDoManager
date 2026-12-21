@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         Profiles.ApplyUsb.Click += async (_, _) => await WriteProfileAsync();
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
+        LayoutView.UsbMacro.Click += async (_, _) => await EditUsbMacroAsync();
         LayoutView.SaveKey.Click += async (_, _) => await ChangeUsbAsync(0);
         LayoutView.WinLock.Click += async (_, _) => await ChangeUsbAsync(1);
         LayoutView.TabLock.Click += async (_, _) => await ChangeUsbAsync(2);

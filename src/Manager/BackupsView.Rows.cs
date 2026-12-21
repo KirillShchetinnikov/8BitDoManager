@@ -72,6 +72,8 @@ public partial class BackupsView
 
     private string Format(Change field, KeyboardState state) =>
         field.Field == Field.Macros ? state.MacroKeys.Count == 0 ? T("Нет", "None") :
+            state.MacroData != null ? string.Join(", ", state.MacroData.OrderBy(m => m.Key)
+                .Select(m => $"{Keys108.Name(m.Key)} · {m.Name} ({m.Count})")) :
             string.Join(", ", state.MacroKeys.Order().Select(Keys108.Name))
             : Format(field, new ProfilePreview(state.Profile, state.Locks, state.Assignments));
 
