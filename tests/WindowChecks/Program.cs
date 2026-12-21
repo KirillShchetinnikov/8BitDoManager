@@ -25,7 +25,8 @@ internal static partial class Program
                     return;
                 }
 #endif
-                if (args is ["--online-release"])
+                if (args is ["--resources" or "--resources-software"]) await ResourceChecks(args[0] == "--resources-software");
+                else if (args is ["--online-release"])
                 {
                     using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
                     Console.WriteLine($"GitHub latest: { (await new Updates(client).LatestAsync(default))?.ToString() ?? "unavailable" }");

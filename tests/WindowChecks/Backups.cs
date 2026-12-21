@@ -134,6 +134,7 @@ internal static partial class Program
         bitmap.Render(view);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        Directory.CreateDirectory(folder);
         using var output = File.Create(Path.Combine(folder, $"{mode}.png"));
         encoder.Save(output);
     }
