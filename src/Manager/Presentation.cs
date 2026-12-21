@@ -7,7 +7,7 @@ namespace BitDo.Manager;
 internal sealed record Preferences(bool Dark = false, bool English = false, bool ExternalCollapsed = false,
     bool ToTray = false, bool StartHidden = false, int LogLevel = 0)
 {
-    private static readonly string FileName = Path.Combine(AppContext.BaseDirectory, "8BitDoManager.settings.json");
+    private static readonly string FileName = Path.Combine(ManagerPaths.Data, "8BitDoManager.settings.json");
 
     public static Preferences Load()
     {
@@ -20,6 +20,7 @@ internal sealed record Preferences(bool Dark = false, bool English = false, bool
         var temp = FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            Directory.CreateDirectory(ManagerPaths.Data);
             File.WriteAllText(temp, JsonSerializer.Serialize(this));
             File.Move(temp, FileName, overwrite: true);
         }

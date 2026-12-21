@@ -164,7 +164,7 @@ public partial class ActionsWindow : Window
                     "Replace all software profiles and wheel settings? Files can run commands. Only use trusted files."),
                     Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 Settings = imported;
-                EnabledBox.IsChecked = WheelEnable.IsChecked = false;
+                EnabledBox.IsChecked = WheelEnable.IsChecked = LayerEnable.IsChecked = false;
                 Step.SelectedIndex = imported.Wheel.Step - 1;
                 Reverse.IsChecked = imported.Wheel.Reverse;
                 for (int i = 0; i < targets.Count; i++) targets[i].SelectedIndex = (int)imported.Wheel.Targets[i];

@@ -39,8 +39,8 @@ public partial class MainWindow : Window
     private KeyboardState? DisplayedProfile => state ?? CachedProfile?.State;
 
     public MainWindow() : this(Preferences.Load(), WindowsHid.Discover, WindowsHid.ReadAsync,
-        new BackupHistory(Path.Combine(AppContext.BaseDirectory, "Backups")),
-        profiles: new LocalProfiles(Path.Combine(AppContext.BaseDirectory, "Profiles")))
+        new BackupHistory(Path.Combine(ManagerPaths.Data, "Backups")),
+        profiles: new LocalProfiles(Path.Combine(ManagerPaths.Data, "Profiles")))
     {
         SetupBattery();
         SetupMaintenance();
@@ -56,8 +56,7 @@ public partial class MainWindow : Window
         this.readBluetooth = readBluetooth ?? BluetoothReader.ReadAsync;
         this.history = history;
         software = actions ?? new();
-        actionStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "8BitDoManager", "Actions.json"));
+        actionStore = new(Path.Combine(ManagerPaths.Data, "Actions.json"));
         usb = history == null ? null : new UsbSettings(history);
         this.profiles = profiles;
         this.save = save ?? (value => value.Save());

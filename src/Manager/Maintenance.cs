@@ -51,8 +51,7 @@ public partial class MainWindow
     internal bool StartHidden => settings.StartHidden;
     private bool suspended, resumePending;
     private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(15) };
-    private readonly ManagerLog log = new(Path.Combine(Environment.GetFolderPath(
-        Environment.SpecialFolder.LocalApplicationData), "8BitDoManager"));
+    private readonly ManagerLog log = new(ManagerPaths.Data);
 
     private void Log(string operation, Exception? error = null) => log.Write(settings.LogLevel, operation, error);
 

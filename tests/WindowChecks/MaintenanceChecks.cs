@@ -74,6 +74,17 @@ internal static partial class Program
         string folder = Directory.CreateTempSubdirectory("Maintenance").FullName;
         try
         {
+            var installed = Path.Combine(folder, "Programs", "8BitDoManager");
+            var portable = Path.Combine(folder, "Portable");
+            Verify(ManagerPaths.Resolve(installed + "\\", folder) == Path.Combine(folder, "8BitDoManager") &&
+                ManagerPaths.Resolve(portable, folder) == portable, "separate MSI and portable data");
+            var path = Path.Combine(portable, "Actions.json");
+            var store = new ActionStore(path);
+            store.Save(ActionSettings.Empty);
+            Verify(store.Load().Active == "Default", "portable actions round trip");
+            using (var large = File.OpenWrite(path)) large.SetLength(4194305);
+            try { store.Load(); throw new Exception("Oversized actions accepted"); }
+            catch (InvalidDataException) { Verify(true, "oversized import refused"); }
             var settings = JsonSerializer.Deserialize<Preferences>("""{"Dark":true}""")!;
             Verify(settings.Dark && !settings.ToTray && !settings.StartHidden && settings.LogLevel == 0, "old preferences");
             var log = new ManagerLog(folder);

@@ -207,10 +207,14 @@ internal sealed class ActionStore(string path)
         Converters = { new JsonStringEnumConverter() }
     };
 
+    private const int MaxBytes = 4 * 1024 * 1024;
+
     internal ActionSettings Load()
     {
         if (!File.Exists(path)) return ActionSettings.Empty;
-        var data = JsonSerializer.Deserialize<ActionSettings>(File.ReadAllBytes(path), Options) ??
+        using var file = File.OpenRead(path);
+        if (file.Length > MaxBytes) throw new InvalidDataException("Actions.json > 4 MiB");
+        var data = JsonSerializer.Deserialize<ActionSettings>(file, Options) ??
             throw new InvalidDataException("JSON");
         data.Validate();
         return data;
@@ -226,6 +230,7 @@ internal sealed class ActionStore(string path)
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(file, settings, Options);
+                if (file.Length > MaxBytes) throw new InvalidDataException("Actions.json > 4 MiB");
                 file.Flush(true);
             }
             File.Move(temp, path, true);

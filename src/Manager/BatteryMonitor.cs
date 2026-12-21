@@ -86,8 +86,7 @@ public partial class MainWindow
 
     private void SetupBattery()
     {
-        batteryLog = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "8BitDoManager", "Battery.json"));
+        batteryLog = new(Path.Combine(ManagerPaths.Data, "Battery.json"));
         batteryTimer.Tick += async (_, _) => await PollBatteryAsync();
         Loaded += (_, _) => { RefreshSwitcher(); batteryTimer.Start(); };
         Closed += (_, _) => batteryTimer.Stop();

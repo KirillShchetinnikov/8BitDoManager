@@ -14,8 +14,7 @@ internal partial class MaintenanceWindow : Window
     private readonly ManagerLog log;
     private readonly Preferences original;
     private readonly bool registered;
-    private readonly string folder = Path.Combine(Environment.GetFolderPath(
-        Environment.SpecialFolder.LocalApplicationData), "8BitDoManager", "Firmware");
+    private readonly string folder = Path.Combine(ManagerPaths.Data, "Firmware");
 
     private string T(string ru, string en) => original.English ? en : ru;
 

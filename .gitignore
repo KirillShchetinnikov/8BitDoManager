@@ -10,6 +10,10 @@ Backups/
 Profiles/
 *.profile.json
 8BitDoManager.settings.json
+Actions.json
+Battery.json
+Manager.log*
+Firmware/
 
 # Заводские образы остаются локальными
 /*.dat
