@@ -60,13 +60,17 @@ public static class BluetoothReader
             {
                 var status = await ReadValueAsync(battery, new Guid("00002bed-0000-1000-8000-00805f9b34fb"), optional.Token)
                     .WaitAsync(optional.Token);
-                return parsed with { Charge = ParseStatus(status) };
+                parsed = WithStatus(parsed, status);
             }
             catch (Exception ex) when (!token.IsCancellationRequested &&
                 ex is COMException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or NotSupportedException)
             {
-                return parsed;
+                // The optional status must not discard a valid Battery Level.
             }
+            token.ThrowIfCancellationRequested();
+            if (keyboard.ConnectionStatus != BluetoothConnectionStatus.Connected)
+                throw new IOException("Bluetooth disconnected");
+            return parsed;
         }
         finally
         {
@@ -84,11 +88,18 @@ public static class BluetoothReader
         return value.Status == GattCommunicationStatus.Success ? value.Value.ToArray() : [];
     }
 
-    internal static ChargeState ParseStatus(ReadOnlySpan<byte> status)
+    internal static BluetoothInfo WithStatus(BluetoothInfo reading, ReadOnlySpan<byte> status)
     {
-        if (status.Length < 3 || status[0] > 7 || (status[1] & 1) == 0) return ChargeState.Unknown;
-        int expected = 3 + (status[0] & 1) * 2 + ((status[0] >> 1) & 1) + ((status[0] >> 2) & 1);
-        return status.Length == expected ? (ChargeState)((status[1] >> 5) & 3) : ChargeState.Unknown;
+        if (status.Length < 3 || status[0] > 7 || (status[1] & 1) == 0) return reading;
+        // Flags, Power State, optional Identifier (2 bytes), Battery Level, Additional Status.
+        int offset = 3 + (status[0] & 1) * 2;
+        bool hasLevel = (status[0] & 2) != 0;
+        if (status.Length != offset + (hasLevel ? 1 : 0) + ((status[0] >> 2) & 1)) return reading;
+        return reading with
+        {
+            BatteryLevel = reading.BatteryLevel ?? (hasLevel && status[offset] <= 100 ? status[offset] : null),
+            Charge = (ChargeState)((status[1] >> 5) & 3)
+        };
     }
 
     internal static BluetoothInfo Parse(HidDevice device, ReadOnlySpan<byte> identity,

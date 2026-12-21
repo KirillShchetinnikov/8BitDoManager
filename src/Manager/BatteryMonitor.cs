@@ -173,6 +173,9 @@ public partial class MainWindow
             MultipleKeyboards ? T("Несколько клавиатур. История приостановлена.", "Multiple keyboards. History paused.") :
             T("Опрос каждые 5 минут. Предупреждение при 20%. ≈ означает оценку по USB или приёмнику.",
               "Checked every 5 minutes. Warning at 20%. ≈ indicates a USB or receiver estimate.");
+        if (bluetooth?.Firmware == "1.1.5r" && charge == ChargeState.Unknown && !MultipleKeyboards && batteryLog?.Failed != true)
+            PowerHint.Text = T("В заводской прошивке 1.15 по Bluetooth доступен процент заряда без статуса зарядки (2BED). Опрос каждые 5 минут.",
+                "Stock 1.15 reports battery level over Bluetooth without charging status (2BED). Checked every 5 minutes.");
         PowerHistory.Header = T("История заряда", "Battery history") + $"  ·  {rows?.Count ?? 0}";
         PowerRows.Text = rows == null ? "" : string.Join(Environment.NewLine, rows.AsEnumerable().Reverse().Select(
             r => $"{r.Time.LocalDateTime:dd.MM.yyyy HH:mm}    {r.Link,-10}   {r.Level,3}%   " +

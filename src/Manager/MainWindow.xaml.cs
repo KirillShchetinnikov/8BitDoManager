@@ -396,7 +396,9 @@ public partial class MainWindow : Window
             T("Предварительная оценка. Шкала ещё не проверена при разном заряде.",
             "Preliminary estimate. The scale has not been verified at different charge levels.");
         Profile.Text = profile == null ? "—" : string.IsNullOrWhiteSpace(profile.Profile) ? T("Нет имени", "No name") : profile.Profile;
-        Profile.ToolTip = Profile.Text;
+        Profile.ToolTip = profile == null ? null : Profile.Text + "\n" +
+            T("Состояние ♥ не передаётся. Проверьте индикатор на клавиатуре.",
+              "The ♥ switch state is unavailable. Check the keyboard indicator.");
         Locks.Text = profile == null ? "—" : ui.Locks(profile.Locks);
         Macros.Text = profile == null ? "—" : profile.MacroKeys.Count == 0 ? T("Нет макросов", "No macros") :
             profile.MacroData != null ? string.Join(", ", profile.MacroData.Select(m => $"{Keys108.Name(m.Key)} · {m.Name} ({m.Count})")) :

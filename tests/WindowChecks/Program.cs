@@ -250,6 +250,8 @@ internal static partial class Program
         firstBluetooth.SetResult(new("1.1.5r", 100));
         for (int i = 0; i < 100 && !window.RefreshButton.IsEnabled; i++) await Task.Delay(25);
         Verify(window.Status.Text == "Подключена по Bluetooth", "Bluetooth connection after mode switch");
+        Verify(window.PowerHint.Text.Contains("2BED") && window.Profile.ToolTip?.ToString()?.Contains("♥") == true,
+            "stock 1.15 explains unavailable charging and profile switch states");
         Verify(usbReads == 1 && bleReads == 1 && window.Firmware.Text.EndsWith("1.1.5r") &&
             window.Battery.Text.EndsWith("100%") && !window.Battery.Text.Contains('≈') &&
             window.LayoutView.Connection.Text.Contains("Bluetooth"), "Bluetooth firmware and measured battery");

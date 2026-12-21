@@ -79,10 +79,26 @@ internal static partial class Offline
         using var poll = new Reports(battery);
         Check(await new Retro108(poll, default, false).BatteryAsync() == (100, 2) && poll.Sent is ["520600"],
             "battery poll sends just query 06");
-        Check(BluetoothReader.ParseStatus([0, 0x21, 0]) == ChargeState.Charging &&
-            BluetoothReader.ParseStatus([2, 0x41, 0, 41]) == ChargeState.Discharging &&
-            BluetoothReader.ParseStatus([2, 0x41, 0]) == ChargeState.Unknown &&
-            BluetoothReader.ParseStatus([0, 0x20, 0]) == ChargeState.Unknown, "optional Battery Level Status");
+        var missing = new BluetoothInfo(null, null);
+        Check(BluetoothReader.WithStatus(missing, [0, 0x21, 0]).Charge == ChargeState.Charging &&
+            BluetoothReader.WithStatus(missing, [2, 0x41, 0, 41]) is { Charge: ChargeState.Discharging, BatteryLevel: 41 } &&
+            BluetoothReader.WithStatus(missing, [2, 0x41, 0]) == missing &&
+            BluetoothReader.WithStatus(missing, [0, 0x20, 0]) == missing, "optional Battery Level Status");
+        Check(BluetoothReader.WithStatus(missing, [7, 0x61, 0, 17, 0, 73, 1]) is
+                { BatteryLevel: 73, Charge: ChargeState.Inactive } &&
+            BluetoothReader.WithStatus(missing, [2, 0x21, 0, 255]).BatteryLevel == null &&
+            BluetoothReader.WithStatus(new(null, 0), [2, 0x21, 0, 54]).BatteryLevel == 0,
+            "2BED fallback respects identifier, invalid levels and measured zero");
+        foreach (byte value in new byte[] { 0, 20, 50, 99, 100, 101, 255 })
+        {
+            var frame = (byte[])battery.Clone();
+            frame[11] = value;
+            frame[12] = 1;
+            using var reading = new Reports(frame);
+            var result = await new Retro108(reading, default, false).BatteryAsync();
+            Check(result.Level == (value <= 100 ? value : (byte?)null) && result.Flag == 1,
+                $"USB battery level {value} independent of unverified byte 12");
+        }
         using var empty = new Reports([Profile, Locks, Macros, Index, .. buttons, version, tail, battery]);
         var state = await Retro108.ReadAsync(empty, default);
         Check(state.Profile == "" && state.Locks == 0 && state.Assignments.Count == 0 &&
