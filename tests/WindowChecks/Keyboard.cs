@@ -113,7 +113,8 @@ internal static partial class Program
             "restoring default Esc and Pause does not create a mapping");
         Click(window.ClearDraft);
         Pick(233, "F13");
-        Verify(view.SuperA is { HasChange: true, Before: null } trial && trial.Device == device &&
+        Verify(view.DraftLabel.Text == "Черновик · проверено по USB" &&
+            view.SuperA is { HasChange: true, Before: null } trial && trial.Device == device &&
             trial.Expected.Assignments.SequenceEqual([new Assignment(233, 7, 0x6800)]) &&
             Hint(233) == "Super A · Не назначено → F13", "Russian Super A preview starts from an empty button");
         Pick(233, "Ctrl+C");
@@ -181,7 +182,8 @@ internal static partial class Program
         int beforePreview = reads;
         Pick(233, "F13");
         var plan = view.SuperA!;
-        Verify(plan.Before == new Assignment(233, 7, 0x06E0) && plan.Expected.Profile == "Work" &&
+        Verify(view.DraftLabel.Text == "Draft · USB untested" &&
+            plan.Before == new Assignment(233, 7, 0x06E0) && plan.Expected.Profile == "Work" &&
             plan.Expected.Locks == 5 && plan.Expected.Assignments.SequenceEqual(
                 [new Assignment(233, 7, 0x6800), new Assignment(4, 12, 0xCD)]) &&
             Hint(233) == "Super A · L Ctrl + C → F13" && state.Assignments[0] == plan.Before &&

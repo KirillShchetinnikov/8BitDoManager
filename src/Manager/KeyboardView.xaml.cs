@@ -87,7 +87,6 @@ public partial class KeyboardView : UserControl
         Fold.ToolTip = collapsed ? T("Развернуть K1–K8", "Expand K1–K8") : T("Свернуть K1–K8", "Collapse K1–K8");
         AutomationProperties.SetName(Fold, (string)Fold.ToolTip);
         CurrentLabel.Text = bluetooth && displayed != null ? T("В кеше", "Cached") : T("На клавиатуре", "On keyboard");
-        DraftLabel.Text = T("В черновике", "Draft");
         Undo.Content = T("↶  Отменить", "↶  Undo");
         Choices.ItemsSource = DraftAction.Choices.Select(a => new Choice(a.Title(ui), a.Shortcut, a)).ToArray();
         Render();
@@ -121,7 +120,11 @@ public partial class KeyboardView : UserControl
             Actual.ToolTip = description;
             Choose.IsEnabled = cap.Editable && state != null;
             ChoiceIcon.Text = edit == null ? "\uE70F" : "\uE765";
-            ChoiceText.Text = !Choose.IsEnabled ? "—" : PlanFor(code) is { After: null }
+            var plan = PlanFor(code);
+            DraftLabel.Text = plan == null ? T("В черновике", "Draft") : plan.UsbTested
+                ? T("Черновик · проверено по USB", "Draft · USB tested")
+                : T("Черновик · без проверки USB", "Draft · USB untested");
+            ChoiceText.Text = !Choose.IsEnabled ? "—" : plan is { After: null }
                 ? T("По умолчанию", "Default") : edit?.Title(ui) ?? T("Выбрать действие", "Choose action");
             ShortcutBox.Visibility = edit == null ? Visibility.Collapsed : Visibility.Visible;
             Shortcut.Text = edit?.Shortcut;
