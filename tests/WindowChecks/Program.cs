@@ -36,6 +36,7 @@ internal static partial class Program
                 else if (args is ["--profiles-preview", var profiles]) await ProfilesAsync(profiles);
                 else
                 {
+                    KeyTestChecks();
                     PressChecks();
                     await SoftwareChecks();
                     await ActionEditorChecks(args is ["--keyboard-preview", var shots] ? shots : null);
@@ -55,6 +56,21 @@ internal static partial class Program
             }
         });
         return app.Run();
+    }
+
+    private static void KeyTestChecks()
+    {
+        var test = new KeyTest();
+        test.Input(4, 30, 0, 65, 0);
+        Verify(!test.Input(4, 30, 0, 65, 2), "ignore typematic");
+        test.Input(228, 29, 2, 17, 11);
+        Verify(test.Peak == 2 && test.Interval == 11 && test.Last.Contains("E0 1D"), "chord and extended scan");
+        test.Input(4, 30, 1, 65, 12);
+        test.Input(4, 30, 0, 65, 31);
+        Verify(test.Bounce[4] == 1 && test.Seen.Count == 2, "possible chatter");
+        test.Pause();
+        test.Input(4, 30, 0, 65, 32);
+        Verify(test.Interval == null && test.Held.Count == 1 && test.Bounce[4] == 1, "pause clears timing and held keys");
     }
 
     private static void Verify(bool result, string title)

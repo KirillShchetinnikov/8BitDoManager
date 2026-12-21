@@ -12,6 +12,7 @@ public partial class MainWindow
 
     private async void Navigate(object sender, RoutedEventArgs e)
     {
+        Diagnostics.Visibility = sender == DiagnosticsButton ? Visibility.Visible : Visibility.Collapsed;
         DevicePanel.Visibility = sender == DeviceButton ? Visibility.Visible : Visibility.Collapsed;
         LayoutView.Visibility = sender == KeyboardButton ? Visibility.Visible : Visibility.Collapsed;
         Profiles.Visibility = sender == ProfilesButton ? Visibility.Visible : Visibility.Collapsed;
@@ -43,7 +44,7 @@ public partial class MainWindow
         DraftPanel.MaxHeight = narrow ? 53 : double.PositiveInfinity;
         DockPanel.SetDock(DraftHeading, narrow ? Dock.Left : Dock.Top);
         DockPanel.SetDock(ClearDraft, narrow ? Dock.Right : Dock.Bottom);
-        RenderDraft();
+        RenderNavigation();
     }
 
     private void RenderNavigation()
@@ -52,9 +53,11 @@ public partial class MainWindow
         {
             bool active = panel.Visibility == Visibility.Visible;
             button.Content = label;
+            button.FontSize = compact ? 13 : 15;
             button.Foreground = RetroArt.Paint(active ? "#302C31" : "#CEC9C4");
             button.Background = active ? RetroArt.Paint("#F4E9D4") : Brushes.Transparent;
         }
+        Tab(DiagnosticsButton, Diagnostics, compact ? T("Тест", "Test") : T("Диагностика", "Diagnostics"));
         Tab(DeviceButton, DevicePanel, T("Устройство", "Device"));
         Tab(KeyboardButton, LayoutView, T("Клавиатура", "Keyboard"));
         Tab(ProfilesButton, Profiles, T("Профили", "Profiles"));

@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         Keyboard.Source = KeyboardPreview.Image;
         InputSource = new KeyLighting(LayoutView);
         SetupActions();
+        SetupTest();
         Profiles.ApplyUsb.Click += async (_, _) => await WriteProfileAsync();
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
@@ -103,12 +104,18 @@ public partial class MainWindow : Window
     {
         bool ready = !busy && !MultipleKeyboards && !lifetime.IsCancellationRequested && device != null &&
             (bluetooth != null || state != null);
-        bool active = ready && IsActive && LayoutView.Visibility == Visibility.Visible;
-        bool background = ready && runActions && !editingActions;
+        bool canTest = ready && IsActive && Diagnostics.Visibility == Visibility.Visible;
+        if (!canTest) testing = false;
+        if (!testing) test.Pause();
+        TestToggle.IsEnabled = canTest;
+        bool active = testing || ready && IsActive && LayoutView.Visibility == Visibility.Visible;
+        bool background = ready && runActions && !editingActions && !testing;
         InputSource.Foreground = active;
         if (!active) LayoutView.ReleaseKeys();
         if (!active && !background) InputSource.Disable();
         bool available = (active || background) && InputSource.Enable(new WindowInteropHelper(this).Handle, device!, background);
+        if (testing && !available) { testing = false; TestToggle.IsEnabled = false; }
+        RenderTest();
         UpdateActions(background && available);
         LayoutView.PressedLabel.Opacity = available ? 1 : .65;
         LayoutView.PressedLabel.ToolTip = available
@@ -208,6 +215,7 @@ public partial class MainWindow : Window
             if (pending && !token.IsCancellationRequested) { pending = false; debounce.Start(); }
         }
         if (token.IsCancellationRequested) return;
+        if (device != found.FirstOrDefault() || problem != null) test = new();
         devices = found;
         device = found.FirstOrDefault();
         Render();

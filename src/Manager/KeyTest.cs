@@ -1,0 +1,137 @@
+using BitDo.Devices;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace BitDo.Manager;
+
+// Keep only per-key totals and the latest transition, never a sequence of typed keys.
+internal sealed class KeyTest
+{
+    internal readonly HashSet<int> Held = [], Seen = [];
+    internal readonly Dictionary<int, int> Bounce = [];
+    private readonly Dictionary<int, double> released = [];
+    private double? previous;
+    internal int Peak { get; private set; }
+    internal double? Interval { get; private set; }
+    internal string Last { get; private set; } = "";
+
+    internal void Pause()
+    {
+        Held.Clear();
+        released.Clear();
+        previous = Interval = null;
+        Last = "";
+    }
+
+    internal bool Input(int id, ushort scan, ushort flags, ushort vk, double now)
+    {
+        bool down = (flags & 1) == 0;
+        if (down ? !Held.Add(id) : !Held.Remove(id)) return false;
+        if (down)
+        {
+            Seen.Add(id);
+            if (released.TryGetValue(id, out double up) && now - up is >= 0 and < 20)
+                Bounce[id] = Bounce.GetValueOrDefault(id) + 1;
+            Peak = Math.Max(Peak, Held.Count);
+        }
+        else released[id] = now;
+        Interval = now - previous;
+        previous = now;
+        string prefix = (flags & 4) != 0 ? "E1 " : (flags & 2) != 0 ? "E0 " : "";
+        int usage = KeyLighting.Usage(scan, flags, vk);
+        string hid = usage is > 0 and < 256 ? $"   HID {usage:X2}" : "";
+        Last = $"{(down ? "↓" : "↑")} {Name(id)}   VK {vk:X2}   Scan {prefix}{scan:X2}{hid}";
+        return true;
+    }
+
+    internal static string Name(int id) => RetroLayout.Board.Concat(RetroLayout.External)
+        .FirstOrDefault(k => k.Id == id)?.Name ?? (id is >= 104 and <= 115 ? $"F{id - 91}" : $"VK {id - 512:X2}");
+}
+
+public partial class MainWindow
+{
+    private static readonly Brush IdleColor = RetroArt.Paint("#505461"), HeldColor = RetroArt.Paint("#226AC4"),
+        BounceColor = RetroArt.Paint("#B34830"), SeenColor = RetroArt.Paint("#19745B");
+    private KeyTest test = new();
+    private readonly Dictionary<int, Border> tiles = [];
+    private bool testing;
+    private Dictionary<int, int> testRoutes = [];
+
+    private void SetupTest()
+    {
+        foreach (var cap in RetroLayout.Board.Concat(RetroLayout.External))
+        {
+            var tile = new Border
+            {
+                Width = cap.Width * 50 - 4, Height = cap.Height * 50 - 4, CornerRadius = new(6),
+                ToolTip = cap.Name, Child = new TextBlock
+                {
+                    Text = cap.External ? cap.Name : cap.Legend, HorizontalAlignment = HorizontalAlignment.Center,
+                    Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold
+                }
+            };
+            Canvas.SetLeft(tile, (cap.External ? cap.X + 7.4 : cap.X) * 50);
+            Canvas.SetTop(tile, (cap.External ? 6.25 : cap.Y) * 50);
+            TestBoard.Children.Add(tile);
+            tiles.Add(cap.Id, tile);
+        }
+        TestToggle.Click += (_, _) =>
+        {
+            testing = !testing;
+            if (testing)
+            {
+                StopActions();
+                testRoutes = SoftwareSession.Routes(state, bluetooth != null);
+                TestBoard.Focus();
+            }
+            UpdateLighting();
+        };
+        TestReset.Click += (_, _) => { test = new(); RenderTest(); };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (!testing) return;
+            if (e.Key == System.Windows.Input.Key.Enter && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+            {
+                testing = false;
+                UpdateLighting();
+            }
+            e.Handled = true;
+        };
+        InputSource.Observed += (scan, flags, vk) =>
+        {
+            if (!testing || !IsActive) return;
+            int id = KeyLighting.Usage(scan, flags, vk);
+            if (vk is >= 0x7C and <= 0x87 && testRoutes.TryGetValue(vk - 0x70 + 1, out int slot))
+                id = Keys108.Buttons[slot - 13];
+            if (id == 0) id = 512 + vk;
+            if (test.Input(id, scan, flags, vk, Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency))
+                RenderTest();
+        };
+    }
+
+    private void RenderTest()
+    {
+        if (Diagnostics.Visibility != Visibility.Visible) return;
+        TestTitle.Text = T("Проверка клавиш", "Key test");
+        TestToggle.Content = testing ? T("Остановить", "Stop") : T("Начать тест", "Start test");
+        TestReset.Content = T("Сбросить", "Reset");
+        TestHint.Text = testing
+            ? T("Действия Manager приостановлены. Системные сочетания работают. Ctrl+Enter завершает тест.",
+                "Manager actions paused. System shortcuts still work. Ctrl+Enter ends the test.")
+            : !TestToggle.IsEnabled ? T("Подключите одну доступную Retro 108.", "Connect one readable Retro 108.")
+            : T("Нажимайте клавиши по одной или вместе. Видны только события Windows. Fn и Lock могут не передаваться.",
+                "Press keys individually or together. Only Windows events are visible. Fn and Lock may send none.");
+        TestSummary.Text = T("Проверено", "Seen") + $"  {test.Seen.Count(i => tiles.ContainsKey(i) && i is not (>= 234 and <= 241))}/108   ·   K {test.Seen.Count(i => i is >= 234 and <= 241)}/8     " +
+            T("Удерживается", "Held") + $"  {test.Held.Count}     " + T("Максимум", "Peak") + $"  {test.Peak}";
+        TestEvent.Text = test.Last.Length == 0 ? "—" : test.Last +
+            (test.Interval is double ms ? $"    Δ {ms:F1} " + T("мс", "ms") : "");
+        TestHeld.Text = string.Join(" + ", test.Held.Select(KeyTest.Name));
+        TestBounce.Text = T("Возможный дребезг (<20 мс)", "Possible chatter (<20 ms)") + "   " +
+            (test.Bounce.Count == 0 ? "—" : string.Join(", ", test.Bounce.Select(p => $"{KeyTest.Name(p.Key)} ×{p.Value}")));
+        foreach (var (id, tile) in tiles)
+            tile.Background = test.Held.Contains(id) ? HeldColor : test.Bounce.ContainsKey(id)
+                ? BounceColor : test.Seen.Contains(id) ? SeenColor : IdleColor;
+    }
+}

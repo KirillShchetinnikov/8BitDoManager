@@ -8,6 +8,7 @@ namespace BitDo.Manager;
 internal sealed class KeyLighting(KeyboardView? view)
 {
     internal event Action<int, bool>? FunctionKey, OrdinaryKey;
+    internal event Action<ushort, ushort, ushort>? Observed;
     internal bool Layers { get; set; }
     internal bool Foreground { get; set; } = true;
     internal event Action<string>? WheelReport;
@@ -106,7 +107,11 @@ internal sealed class KeyLighting(KeyboardView? view)
             FunctionKey?.Invoke(virtualKey - 0x70 + 1, (flags & 1) == 0);
         else if (sink && Layers && keyboard != null && Usage(scan, flags, virtualKey) is > 0 and < 224 and var usage)
             OrdinaryKey?.Invoke(usage, (flags & 1) == 0);
-        if (Foreground) Show(scan, flags, virtualKey);
+        if (Foreground)
+        {
+            Observed?.Invoke(scan, flags, virtualKey);
+            Show(scan, flags, virtualKey);
+        }
     }
 
     internal void Show(ushort scan, ushort flags, ushort virtualKey)
@@ -128,6 +133,7 @@ internal sealed class KeyLighting(KeyboardView? view)
 
     internal static int Usage(int scan, int flags, int virtualKey)
     {
+        if (virtualKey is >= 0x7C and <= 0x87) return virtualKey - 0x7C + 104;
         if (virtualKey == 0x13) return 72; // Pause shares a make code with Num Lock
         if ((flags & 4) != 0) return 0; // E1 prefix
         if ((flags & 2) != 0) return scan switch

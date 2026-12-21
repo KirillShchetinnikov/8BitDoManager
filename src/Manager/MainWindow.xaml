@@ -275,6 +275,7 @@
                     <Button x:Name="DeviceButton" Tag="&#xE7F8;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="KeyboardButton" Tag="&#xE765;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="ProfilesButton" Tag="&#xE8F1;" Click="Navigate" Style="{StaticResource Nav}"/>
+                    <Button x:Name="DiagnosticsButton" Tag="&#xE9D9;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="BackupsButton" Tag="&#xE8B7;" Click="Navigate" Style="{StaticResource Nav}"/>
                 </StackPanel>
                 <Border x:Name="DraftPanel" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,8" Padding="0,13,0,0"
@@ -315,6 +316,27 @@
                    Background="{DynamicResource Tint}" Foreground="{DynamicResource Ink}" Padding="24,6"
                    Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <Grid x:Name="Workspace" Margin="24,21,24,21">
+          <ScrollViewer x:Name="Diagnostics" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+              <Border Style="{StaticResource Panel}">
+                <StackPanel>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="TestReset" Margin="8,0,0,0"/>
+                    <Button DockPanel.Dock="Right" x:Name="TestToggle"/>
+                    <TextBlock x:Name="TestTitle" FontSize="24" FontWeight="SemiBold"/>
+                  </DockPanel>
+                  <TextBlock x:Name="TestHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+                  <Viewbox MaxHeight="350">
+                    <Canvas x:Name="TestBoard" Width="1140" Height="360" Focusable="True"/>
+                  </Viewbox>
+                  <TextBlock x:Name="TestSummary" Style="{StaticResource Value}"/>
+                  <TextBlock x:Name="TestEvent" FontFamily="Consolas" Margin="0,8,0,4"/>
+                  <TextBlock x:Name="TestHeld" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="TestBounce" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
           <local:KeyboardView x:Name="LayoutView"/>
           <local:ProfilesView x:Name="Profiles" Visibility="Collapsed"/>
           <local:BackupsView x:Name="Backups" Visibility="Collapsed"/>
