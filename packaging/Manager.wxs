@@ -1,0 +1,26 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="8BitDo Manager $(var.Label)" Manufacturer="Kirill Shchetinnikov"
+           UpgradeCode="D5129010-BFE0-4F47-BB84-91AA56102839" Version="$(var.ProductVersion)"
+           Scope="perUser" InstallerVersion="500">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of 8BitDo Manager is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="none" />
+    <Icon Id="Manager.ico" SourceFile="src/Manager/Logo.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Manager.ico" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Apps" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="8BitDoManager">
+          <Component Id="Manager" Guid="983154B7-C84D-4D7B-AFC9-0CD2E97AF173">
+            <File Id="ManagerExe" Source="$(var.Binary)" Name="8BitDoManager.exe" />
+            <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="8BitDo Manager"
+                      Target="[#ManagerExe]" WorkingDirectory="INSTALLFOLDER" Icon="Manager.ico" />
+            <RegistryValue Root="HKCU" Key="Software\8BitDoManager" Name="InstalledVersion"
+                           Type="string" Value="[ProductVersion]" KeyPath="yes" />
+            <RemoveFolder Id="RemoveApp" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Main"><ComponentRef Id="Manager" /></Feature>
+  </Package>
+</Wix>
