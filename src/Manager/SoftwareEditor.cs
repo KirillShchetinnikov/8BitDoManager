@@ -16,6 +16,7 @@ public partial class MainWindow
     private void SetupActions()
     {
         LayoutView.SoftwareButton.Click += (_, _) => EditActions();
+        InputSource.OrdinaryKey += software.Key;
         InputSource.FunctionKey += (function, down) =>
         {
             if (!routes.TryGetValue(function, out int slot)) return;
@@ -65,6 +66,7 @@ public partial class MainWindow
 
     private void UpdateActions(bool ready)
     {
+        InputSource.Layers = ready && software.Settings.Rules.Any(r => r.Gesture.Press == Press.Layer);
         if (ready) routes = SoftwareSession.Routes(state, bluetooth != null);
         else if (routes.Count > 0 || software.Pending) StopActions();
         LayoutView.SoftwareButton.IsEnabled = !busy && !editingActions;

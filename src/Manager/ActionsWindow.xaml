@@ -67,6 +67,7 @@
                             <ComboBox x:Name="SourceButton" Margin="0,0,6,0" SelectionChanged="SelectGesture"/>
                             <ComboBox x:Name="Mode" Grid.Column="1" SelectionChanged="SelectGesture"/>
                         </Grid>
+                        <ComboBox x:Name="LayerKey" Margin="0,6,0,0" SelectionChanged="SelectGesture"/>
                         <ComboBox x:Name="Partner" Margin="0,6,0,0" SelectionChanged="SelectGesture"/>
                         <TextBlock x:Name="RouteHint" Margin="0,7,0,14" Style="{DynamicResource Hint}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="ActionTitle" Style="{DynamicResource Hint}" Margin="0,0,0,5"/>

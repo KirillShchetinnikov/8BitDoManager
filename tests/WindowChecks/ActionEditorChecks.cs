@@ -51,6 +51,15 @@ internal static partial class Program
             host.ApplyActions(config, false);
             Tap();
             Verify(calls.Count == 2 && !input.Accepts(usb.Path), "reconnect resumes and disable unregisters");
+            var arrow = new SoftwareAction(ActionKind.Keys, "Up");
+            host.ApplyActions(config.Edit(new(13, Press.Layer, 26), arrow), true);
+            input.Dispatch(0, 0, 0x7D);
+            input.Dispatch(17, 0, 87);
+            input.Dispatch(17, 0, 87);
+            input.Dispatch(17, 1, 87);
+            input.Dispatch(0, 1, 0x7D);
+            input.Dispatch(17, 0, 87);
+            Verify(calls.SequenceEqual([binding, binding, arrow]), "layer consumes tap, filters repeat and ends on release");
             host.Close();
             foreach (bool english in new[] { false, true })
             {
@@ -59,7 +68,7 @@ internal static partial class Program
                 var editor = new ActionsWindow(owner, new Presentation(english), store.Load(), store,
                     new Dictionary<int, int> { [13] = 13, [14] = 14 }, 14, false, false);
                 Verify(editor.SourceButton.SelectedIndex == 1 && editor.Kind.Items.Count == 13 &&
-                    editor.Mode.Items.Count == 6 && !editor.Run, "software editor starts on selected key with actions off");
+                    editor.Mode.Items.Count == 7 && !editor.Run, "software editor starts on selected key with actions off");
                 editor.NewName.Text = "Work";
                 Click(editor.Create);
                 editor.Mode.SelectedIndex = (int)Press.Chord;

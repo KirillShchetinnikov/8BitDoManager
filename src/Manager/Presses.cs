@@ -1,6 +1,6 @@
 namespace BitDo.Manager;
 
-internal enum Press { Single, Double, Long, Hold, Release, Chord }
+internal enum Press { Single, Double, Long, Hold, Release, Chord, Layer }
 internal readonly record struct ButtonGesture(int Key, Press Press, int Other = 0)
 {
     internal static ButtonGesture Pair(int a, int b) => new(Math.Min(a, b), Press.Chord, Math.Max(a, b));
@@ -25,6 +25,20 @@ internal sealed class Presses(Func<ButtonGesture, bool> bound, Action<ButtonGest
     private void Fire(ButtonGesture trigger)
     {
         if (bound(trigger)) emit(trigger);
+    }
+
+    internal bool IsDown(int slot) => down.ContainsKey(slot);
+
+    internal void Layer(int usage)
+    {
+        foreach (var (slot, state) in down.Reverse())
+        {
+            var gesture = new ButtonGesture(slot, Press.Layer, usage);
+            if (state.Chord || !bound(gesture)) continue;
+            state.Held = state.Long = true;
+            emit(gesture);
+            return;
+        }
     }
 
     internal void Tick(long now)

@@ -47,11 +47,13 @@ public partial class ActionsWindow : Window
         Confirm.Content = T("Сохранить и закрыть", "Save and close");
         Browse.ToolTip = T("Выбрать файл", "Select file");
         Folder.ToolTip = T("Выбрать папку", "Select folder");
-        presses = T("Одиночное|Двойное|Длительное|Удержание|Отпускание|Вместе",
-            "Single|Double|Long press|Hold|Release|Chord").Split('|');
+        presses = T("Одиночное|Двойное|Длительное|Удержание|Отпускание|Вместе|Слой",
+            "Single|Double|Long press|Hold|Release|Chord|Layer").Split('|');
         kinds = T("Клавиши|Приложение|Файл или папка|Сайт|Команда Windows|Вставка текста|Окно|Воспроизведение|Микрофон|Аудиоустройства|Макрос|Переключить профиль|Home Assistant",
             "Keystroke|Application|File or folder|Website|Windows command|Insert text|Window|Playback|Microphone|Audio devices|Macro|Switch profile|Home Assistant").Split('|');
         SourceButton.ItemsSource = Enumerable.Range(13, 10).Select(Label).ToArray();
+        LayerKey.ItemsSource = ActionSettings.LayerKeys.Select(i => BitDo.Devices.Keys108.Name((byte)i)).ToArray();
+        LayerKey.SelectedIndex = 0;
         Partner.ItemsSource = SourceButton.ItemsSource;
         Mode.ItemsSource = presses;
         Kind.ItemsSource = kinds;
@@ -69,14 +71,15 @@ public partial class ActionsWindow : Window
         (routes.FirstOrDefault(x => x.Value == slot).Key is >= 13 and var code ? $" · F{code}" : " · —");
     private ButtonGesture Selection => Mode.SelectedIndex == (int)Press.Chord
         ? ButtonGesture.Pair(SourceButton.SelectedIndex + 13, Partner.SelectedIndex + 13)
-        : new(SourceButton.SelectedIndex + 13, (Press)Mode.SelectedIndex);
+        : new(SourceButton.SelectedIndex + 13, (Press)Mode.SelectedIndex,
+            Mode.SelectedIndex == (int)Press.Layer ? ActionSettings.LayerKeys[LayerKey.SelectedIndex] : 0);
 
     private void RefreshList()
     {
         var items = Settings.Rules.Where(r => r.Profile == Settings.Active).Select(r =>
         {
             var g = r.Gesture;
-            var caption = SoftwareSession.Name(g.Key) + (g.Other == 0 ? " · " + presses[(int)g.Press] : " + " + SoftwareSession.Name(g.Other));
+            var caption = SoftwareSession.Name(g.Key) + (g.Press == Press.Layer ? " + " + BitDo.Devices.Keys108.Name((byte)g.Other) : (g.Other == 0 ? " · " + presses[(int)g.Press] : " + " + SoftwareSession.Name(g.Other)));
             return new Entry(caption, kinds[(int)r.Action.Kind], r);
         }).ToArray();
         Rules.ItemsSource = items;
@@ -112,7 +115,8 @@ public partial class ActionsWindow : Window
         var g = item.Rule.Gesture;
         SourceButton.SelectedIndex = g.Key - 13;
         Mode.SelectedIndex = (int)g.Press;
-        if (g.Other != 0) Partner.SelectedIndex = g.Other - 13;
+        if (g.Press == Press.Layer) LayerKey.SelectedIndex = Array.IndexOf(ActionSettings.LayerKeys, g.Other);
+        if (g.Press == Press.Chord) Partner.SelectedIndex = g.Other - 13;
         updating = false;
         ShowAction();
     }
@@ -129,12 +133,15 @@ public partial class ActionsWindow : Window
         updating = true;
         Message.Text = "";
         var g = Selection;
-        Partner.Visibility = g.Other == 0 ? Visibility.Collapsed : Visibility.Visible;
-        var missing = new[] { g.Key, g.Other }.Where(s => s != 0 && !routes.ContainsValue(s));
+        LayerKey.Visibility = g.Press == Press.Layer ? Visibility.Visible : Visibility.Collapsed;
+        Partner.Visibility = g.Press != Press.Chord ? Visibility.Collapsed : Visibility.Visible;
+        var missing = new[] { g.Key, g.Press == Press.Chord ? g.Other : 0 }.Where(s => s != 0 && !routes.ContainsValue(s));
         RouteHint.Text = missing.Any()
             ? T("Сначала назначьте свободный код F13–F22 в клавиатуре и включите ♥. Рекомендуется ", "Map an unused F13–F22 code on the keyboard and enable ♥. Suggested ") +
                 string.Join(", ", missing.Select(s => $"{SoftwareSession.Name(s)} → F{s}"))
             : T("Двойное до 300 мс · удержание 350 мс · длительное 700 мс", "Double 300 ms · hold 350 ms · long press 700 ms");
+        if (g.Press == Press.Layer)
+            RouteHint.Text = T("Удерживайте кнопку и нажмите клавишу. Windows также получит исходную клавишу.", "Hold the button and press the key. Windows also receives the original key.");
         var action = Settings.Find(g);
         Remove.IsEnabled = action != null;
         Kind.SelectedIndex = (int)(action?.Kind ?? ActionKind.Keys);

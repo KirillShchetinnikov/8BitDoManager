@@ -99,6 +99,8 @@ internal sealed record Rule(string Profile, ButtonGesture Gesture, SoftwareActio
 
 internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] Rules)
 {
+    internal static readonly int[] LayerKeys = RetroLayout.Board.Where(k => k.Editable && k.Id < 224)
+        .Select(k => k.Id).Distinct().Order().ToArray();
     internal static ActionSettings Empty => new("Default", ["Default"], []);
     internal SoftwareAction? Find(ButtonGesture gesture) =>
         Rules.FirstOrDefault(r => r.Profile == Active && r.Gesture == gesture)?.Action;
@@ -120,7 +122,7 @@ internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] R
         {
             var g = rule.Gesture;
             if (!Profiles.Contains(rule.Profile) || !Enum.IsDefined(g.Press) || g.Key is < 13 or > 22 ||
-                (g.Press == Press.Chord ? g.Other <= g.Key || g.Other > 22 : g.Other != 0) ||
+                (g.Press == Press.Layer ? !LayerKeys.Contains(g.Other) : g.Press == Press.Chord ? g.Other <= g.Key || g.Other > 22 : g.Other != 0) ||
                 rule.Action == null || rule.Action.Kind == ActionKind.Wait)
                 throw new InvalidDataException("Gesture");
             rule.Action.Validate(Profiles);

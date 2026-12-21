@@ -7,7 +7,8 @@ namespace BitDo.Manager;
 // Windows permits one registration per usage in a process. Share it with the editor.
 internal sealed class KeyLighting(KeyboardView? view)
 {
-    internal event Action<int, bool>? FunctionKey;
+    internal event Action<int, bool>? FunctionKey, OrdinaryKey;
+    internal bool Layers { get; set; }
     internal bool Foreground { get; set; } = true;
     private bool sink;
     private nint target;
@@ -46,7 +47,7 @@ internal sealed class KeyLighting(KeyboardView? view)
         uint read = GetRawInputData(input, ridInput, out var packet, ref size, (uint)Marshal.SizeOf<Header>());
         if (read != Marshal.SizeOf<KeyboardPacket>() || packet.Info.Type != 1 || packet.Info.Device == 0 ||
             packet.VirtualKey == 255) return;
-        if (!Foreground && packet.VirtualKey is < 0x7C or > 0x85) return;
+        if (!Foreground && !Layers && packet.VirtualKey is < 0x7C or > 0x85) return;
         if (packet.Info.Device != source)
         {
             const uint name = 0x20000007;
@@ -65,6 +66,8 @@ internal sealed class KeyLighting(KeyboardView? view)
     {
         if (sink && keyboard != null && virtualKey is >= 0x7C and <= 0x85)
             FunctionKey?.Invoke(virtualKey - 0x70 + 1, (flags & 1) == 0);
+        else if (sink && Layers && keyboard != null && Usage(scan, flags, virtualKey) is > 0 and < 224 and var usage)
+            OrdinaryKey?.Invoke(usage, (flags & 1) == 0);
         if (Foreground) Show(scan, flags, virtualKey);
     }
 

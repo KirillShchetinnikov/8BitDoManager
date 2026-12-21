@@ -30,6 +30,13 @@ internal sealed class SoftwareSession
     // Keep a press tied to its starting profile, including a delayed single tap and
     // the release of a key that switched profiles on hold.
     private readonly Dictionary<int, ActionSettings> sources = [];
+    private readonly HashSet<int> ordinary = [];
+    internal void Key(int usage, bool down)
+    {
+        if (!down) ordinary.Remove(usage);
+        else if (ordinary.Add(usage)) detector.Layer(usage);
+    }
+
     private int queued;
     internal ActionSettings Settings { get; private set; } = ActionSettings.Empty;
     internal bool Pending => detector.Pending;
@@ -59,6 +66,7 @@ internal sealed class SoftwareSession
         lifetime.Dispose();
         lifetime = new();
         detector.Reset();
+        ordinary.Clear();
         sources.Clear();
     }
 
