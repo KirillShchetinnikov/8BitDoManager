@@ -107,6 +107,19 @@ internal static partial class Program
                 Click(editor.Remove);
                 Verify(editor.Settings.Rules.Length == 1 && editor.Settings.Find(ButtonGesture.Pair(13, 14)) == null,
                     "remove the selected chord");
+                editor.Mode.SelectedIndex = (int)Press.Layer;
+                editor.LayerKey.SelectedIndex = Array.IndexOf(ActionSettings.LayerKeys, 26);
+                editor.Kind.SelectedIndex = (int)ActionKind.Keys;
+                editor.Argument.Text = "Up";
+                Click(editor.Assign);
+                editor.NewName.Text = "Copy";
+                Click(editor.Duplicate);
+                editor.NewName.Text = "Renamed";
+                Click(editor.Rename);
+                editor.Step.SelectedIndex = 6;
+                editor.Reverse.IsChecked = true;
+                Verify(editor.Settings.Active == "Renamed" && editor.Settings.Find(new(13, Press.Layer, 26)) == arrow &&
+                    !editor.CaptureWheel, "layer survives editor copy and rename with wheel capture off");
                 editor.SourceButton.SelectedIndex = 9;
                 editor.Mode.SelectedIndex = (int)Press.Long;
                 editor.Kind.SelectedIndex = (int)ActionKind.Profile;
@@ -116,6 +129,7 @@ internal static partial class Program
                 editor.ContentRendered += (_, _) => { Click(editor.Confirm); if (editor.IsVisible) editor.Close(); };
                 Verify(editor.ShowDialog() == true && store.Load().Find(new(22, Press.Long)) ==
                     new SoftwareAction(ActionKind.Profile, "Default"), "save last edit, including K8, without USB");
+                Verify(store.Load().Wheel is { Step: 7, Reverse: true }, "wheel settings persisted separately from consent");
                 owner.Close();
             }
         }
