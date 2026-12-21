@@ -2,6 +2,7 @@
   <PropertyGroup>
     <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
+    <DefineConstants Condition="'$(GestureProbe)' == 'true'">$(DefineConstants);GESTURE_PROBE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Manager/Manager.csproj" />

@@ -4,19 +4,22 @@ using System.Text;
 
 namespace BitDo.Manager;
 
-// Receive foreground keyboard events only while the Retro 108 page is active.
-// No character conversion, event history, hooks or suppression of normal Windows input.
-internal sealed class KeyLighting(KeyboardView view)
+// Windows permits one registration per usage in a process. Share it with the editor.
+internal sealed class KeyLighting(KeyboardView? view)
 {
+    internal event Action<int, bool>? FunctionKey;
+    internal bool Foreground { get; set; } = true;
+    private bool sink;
     private nint target;
     private nint source;
     private HidDevice? keyboard;
 
-    internal bool Enable(nint hwnd, HidDevice device)
+    internal bool Enable(nint hwnd, HidDevice device, bool background = false)
     {
-        if (hwnd == target && keyboard == device) return true;
+        if (hwnd == target && keyboard == device && sink == background) return true;
         if (target != 0) Disable();
-        var registration = new Device { Page = 1, Usage = 6, Window = hwnd };
+        sink = background;
+        var registration = new Device { Page = 1, Usage = 6, Window = hwnd, Flags = background ? 0x100u : 0 };
         if (!RegisterRawInputDevices(ref registration, 1, (uint)Marshal.SizeOf<Device>())) return false;
         target = hwnd;
         keyboard = device;
@@ -32,7 +35,7 @@ internal sealed class KeyLighting(KeyboardView view)
         }
         target = source = 0;
         keyboard = null;
-        view.ReleaseKeys();
+        view?.ReleaseKeys();
     }
 
     internal void Receive(nint input)
@@ -43,6 +46,7 @@ internal sealed class KeyLighting(KeyboardView view)
         uint read = GetRawInputData(input, ridInput, out var packet, ref size, (uint)Marshal.SizeOf<Header>());
         if (read != Marshal.SizeOf<KeyboardPacket>() || packet.Info.Type != 1 || packet.Info.Device == 0 ||
             packet.VirtualKey == 255) return;
+        if (!Foreground && packet.VirtualKey is < 0x7C or > 0x85) return;
         if (packet.Info.Device != source)
         {
             const uint name = 0x20000007;
@@ -52,13 +56,20 @@ internal sealed class KeyLighting(KeyboardView view)
                 !keyboard.MatchesKeyboard(path.ToString())) return;
             source = packet.Info.Device;
         }
-        Show(packet.Scan, packet.Flags, packet.VirtualKey);
+        Dispatch(packet.Scan, packet.Flags, packet.VirtualKey);
+    }
+
+    internal void Dispatch(ushort scan, ushort flags, ushort virtualKey)
+    {
+        if (sink && keyboard != null && virtualKey is >= 0x7C and <= 0x85)
+            FunctionKey?.Invoke(virtualKey - 0x70 + 1, (flags & 1) == 0);
+        if (Foreground) Show(scan, flags, virtualKey);
     }
 
     internal void Show(ushort scan, ushort flags, ushort virtualKey)
     {
         int id = Usage(scan, flags, virtualKey);
-        if (view.Keys.TryGetValue(id, out var button)) button.SetHeld((flags & 1) == 0);
+        if (view != null && view.Keys.TryGetValue(id, out var button)) button.SetHeld((flags & 1) == 0);
     }
 
     // Set 1 make codes in scan order, translated to the keyboard page IDs used in RetroLayout.

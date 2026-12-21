@@ -17,11 +17,20 @@ internal static partial class Program
         {
             try
             {
+#if GESTURE_PROBE
+                if (args is ["--gesture-usb"])
+                {
+                    await GestureProbe.RunAsync();
+                    app.Shutdown(0);
+                    return;
+                }
+#endif
                 if (args is ["--chrome"]) await ChromeAsync();
                 else if (args is ["--preview", var folder]) await PreviewAsync(folder);
                 else if (args is ["--profiles-preview", var profiles]) await ProfilesAsync(profiles);
                 else
                 {
+                    PressChecks();
                     LayoutChecks();
                     await KeyboardAsync(args is ["--keyboard-preview", var output] ? output : null);
                     await OfflineAsync();
