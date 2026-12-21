@@ -20,6 +20,13 @@ internal sealed class Updates(HttpClient client)
     private const string Known115 = "4516F9CBA6474408EE7E9DE5ECC667BF06A4E7D1A4A5E8323FE3F6D33187D99C";
     internal static readonly Version Current = new(typeof(Updates).Assembly.GetName().Version!.ToString(3));
 
+    internal static readonly string DisplayVersion = typeof(Updates).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion.Split('+')[0];
+
+    internal static bool Available(Version? release) =>
+        release > Current || release == Current && DisplayVersion.Contains('-');
+
     internal static Version? DeviceVersion(string? text)
     {
         if (text == null) return null;
@@ -36,8 +43,12 @@ internal sealed class Updates(HttpClient client)
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
-        var tag = doc.RootElement.GetProperty("tag_name").GetString();
-        if (!Version.TryParse(tag?.TrimStart('v', 'V'), out var version)) throw new InvalidDataException();
+        var root = doc.RootElement;
+        if (root.TryGetProperty("draft", out var draft) && draft.GetBoolean() ||
+            root.TryGetProperty("prerelease", out var preview) && preview.GetBoolean()) return null;
+        var tag = root.GetProperty("tag_name").GetString();
+        if (tag == null || !Regex.IsMatch(tag, @"\A[vV]?[0-9]+\.[0-9]+\.[0-9]+\z") ||
+            !Version.TryParse(tag.TrimStart('v', 'V'), out var version)) throw new InvalidDataException();
         return version;
     }
 

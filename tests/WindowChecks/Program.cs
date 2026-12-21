@@ -25,7 +25,12 @@ internal static partial class Program
                     return;
                 }
 #endif
-                if (args is ["--online-catalog"]) await OnlineCatalogCheck();
+                if (args is ["--online-release"])
+                {
+                    using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                    Console.WriteLine($"GitHub latest: { (await new Updates(client).LatestAsync(default))?.ToString() ?? "unavailable" }");
+                }
+                else if (args is ["--online-catalog"]) await OnlineCatalogCheck();
                 else if (args is ["--maintenance-preview", var outputFolder]) await MaintenancePreview(outputFolder);
                 else if (args is ["--wheel-usb"]) await WheelProbe.RunAsync();
                 else if (args is ["--chrome"]) await ChromeAsync();

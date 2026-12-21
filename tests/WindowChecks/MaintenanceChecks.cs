@@ -10,12 +10,13 @@ internal static partial class Program
     private sealed class UpdateHandler : HttpMessageHandler
     {
         internal bool Missing, Corrupt;
+        internal string Release = """{"tag_name":"v1.0.0"}""";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var uri = request.RequestUri!;
             if (uri.Host == "api.github.com")
                 return Task.FromResult(new HttpResponseMessage(Missing ? HttpStatusCode.NotFound : HttpStatusCode.OK)
-                    { Content = new StringContent("""{"tag_name":"v1.0.0"}""") });
+                    { Content = new StringContent(Release) });
             if (uri.AbsolutePath.EndsWith(".dat"))
                 return Task.FromResult(new HttpResponseMessage { Content = new StringContent(Corrupt ? "abd" : "abc") });
             Verify(request.Method == HttpMethod.Post && uri.Query == "?firmware_type=82&beta=0", "Retro 108 stable catalog");
@@ -114,6 +115,13 @@ internal static partial class Program
             using var client = new HttpClient(handler);
             var updates = new Updates(client);
             Verify(await updates.LatestAsync(default) == new Version(1, 0, 0), "GitHub release tag");
+            Verify(Updates.Available(Updates.Current) == Updates.DisplayVersion.Contains('-') &&
+                !Updates.Available(null) && !Updates.Available(new Version(0, 9, 3)), "stable replaces RC only");
+            handler.Release = """{"tag_name":"v1.1.0","prerelease":true}""";
+            Verify(await updates.LatestAsync(default) == null, "skip preview");
+            handler.Release = """{"tag_name":"vv1.0.0"}""";
+            try { await updates.LatestAsync(default); throw new Exception("Invalid release tag"); }
+            catch (InvalidDataException) { Verify(true, "reject malformed tag"); }
             handler.Missing = true;
             Verify(await updates.LatestAsync(default) == null, "unpublished release");
             Verify(Updates.DeviceVersion("1.1.5r") == new Version(1, 15) && Updates.DeviceVersion(null) == null,

@@ -40,7 +40,7 @@ internal partial class MaintenanceWindow : Window
         Level.ItemsSource = T("Выключен|Ошибки|Все события", "Off|Errors|All events").Split('|');
         Level.SelectedIndex = Math.Clamp(settings.LogLevel, 0, 2);
         OpenLog.Content = T("Открыть журнал", "Open log");
-        AppVersion.Text = $"8BitDo Manager   {Updates.Current}";
+        AppVersion.Text = $"8BitDo Manager   {Updates.DisplayVersion}";
         CheckApp.Content = T("Проверить обновления", "Check for updates");
         OpenRelease.Content = T("Открыть выпуск на GitHub", "Open release on GitHub");
         FirmwareTitle.Text = T("Прошивки Retro 108", "Retro 108 firmware");
@@ -130,9 +130,9 @@ internal partial class MaintenanceWindow : Window
         OpenRelease.Visibility = Visibility.Collapsed;
         var version = await Source.LatestAsync(token);
         ReleaseResult.Text = version == null ? T("Публичный выпуск недоступен", "Public release unavailable") :
-            version > Updates.Current ? T("Доступна версия ", "Update available  ") + version :
+            Updates.Available(version) ? T("Доступна версия ", "Update available  ") + version :
             T("Обновлений нет. Последний выпуск  ", "Up to date. Latest release  ") + version;
-        if (version > Updates.Current) OpenRelease.Visibility = Visibility.Visible;
+        if (Updates.Available(version)) OpenRelease.Visibility = Visibility.Visible;
     });
 
     private async void CheckCatalog(object sender, RoutedEventArgs e) => await RunAsync("Catalog", async token =>
