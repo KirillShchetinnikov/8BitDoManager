@@ -27,8 +27,7 @@ internal static class SuperAProtocol
     }
 
     // Firmware 1.1.5r skips FF bytes when merging slots (0x885C).
-    private static bool CanEncode(Assignment mapping) => mapping.Key == Keys108.SuperA &&
-        SuperATrial.KnownAction(mapping) && !BitConverter.GetBytes(mapping.Value).Contains((byte)0xFF);
+    private static bool CanEncode(Assignment mapping) => KeyMappingTrial.CanEncode(Keys108.SuperA, mapping);
 
     // DOS-5209-JP108-HID framing. In the 1.1.5r handler at 0xF820 the self-mapping
     // with no modifier clears the entire slot. Type 07 with zero value can leave a type byte.

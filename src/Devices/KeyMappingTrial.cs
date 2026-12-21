@@ -1,15 +1,15 @@
 namespace BitDo.Devices;
 
-// Implementations live in the checks projects. No arbitrary report or key is accepted here.
-internal interface ISuperASession
+// Implementations live in the checks projects. One source key per trial, including when restoring an empty slot.
+internal interface IKeyMappingSession
 {
     Task<(IReadOnlyList<HidDevice> Devices, KeyboardState State)> ReadAsync(CancellationToken token);
-    Task SetSuperAAsync(Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token);
+    Task SetMappingAsync(byte key, Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token);
 }
 
 internal enum TrialResult { ViewOnly, NoChange, NotApplied, Applied, Restored }
 
-internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuperASession session)
+internal sealed class KeyMappingTrial(KeyMappingPlan plan, BackupHistory history, IKeyMappingSession session)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private (string Path, Backup Copy)? original;
@@ -23,14 +23,14 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
     // Let the operator check the physical button only after a full readback.
     internal Task<TrialResult> ApplyAsync(CancellationToken token = default) => StepAsync(true, token);
 
-    internal static Task<TrialResult> RestoreAsync(SuperAPlan plan, BackupHistory history, ISuperASession session,
+    internal static Task<TrialResult> RestoreAsync(KeyMappingPlan plan, BackupHistory history, IKeyMappingSession session,
         (string Path, Backup Copy) source, CancellationToken token)
     {
         if (source.Copy.Device != BackupDevice.From(plan.Device) || source.Copy.State.Firmware != plan.Original.Firmware ||
             BackupComparison.Differences(source.Copy.State, plan.Original).Any())
             throw new InvalidDataException("Recovery source does not match the trial.");
         // A recovery can only return to the original state. Never apply the trial key on restart.
-        return new SuperATrial(plan, history, session) { original = source, restoring = true }.RunAsync(token);
+        return new KeyMappingTrial(plan, history, session) { original = source, restoring = true }.RunAsync(token);
     }
 
     private async Task<TrialResult> StepAsync(bool pause, CancellationToken token)
@@ -50,11 +50,12 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
     {
         if (!plan.HasChange) return TrialResult.NoChange;
         if (!plan.Device.CanRead || plan.Device.IsReceiver || plan.Original.Firmware != "1.1.5r" ||
-            !KnownAction(plan.After) || !plan.Original.Assignments.All(KnownAction))
+            !CanEncode(plan.Key, plan.After) || !CanEncode(plan.Key, plan.Before))
             return TrialResult.ViewOnly;
 
         var baseline = Backup.Capture(plan.Device, plan.Original, DateTimeOffset.UtcNow, automatic: true);
         await BackupFile.ValidateAsync(baseline, token).ConfigureAwait(false);
+        if (ProfileNamePlan.CheckUsb(baseline) != null) return TrialResult.ViewOnly;
         var current = await ReadAsync(baseline, token).ConfigureAwait(false);
         if (original == null)
         {
@@ -63,21 +64,21 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
             if (saved == null) return TrialResult.ViewOnly;
             token.ThrowIfCancellationRequested();
             original = saved;
-            await session.SetSuperAAsync(plan.After, saved.Value, token).ConfigureAwait(false);
+            await session.SetMappingAsync(plan.Key, plan.After, saved.Value, token).ConfigureAwait(false);
             current = await ReadAsync(baseline, token).ConfigureAwait(false);
         }
 
         if (IsOriginal(current)) return restoring ? TrialResult.Restored : TrialResult.NotApplied;
         if (current == null || !IsExpected(current))
-            throw new InvalidDataException("Unexpected profile after the Super A change.");
+            throw new InvalidDataException("Unexpected profile after the key change.");
         if (pause) return TrialResult.Applied;
         if (await PrepareAsync(current, token).ConfigureAwait(false) == null)
-            throw new InvalidDataException("Profile changed before Super A recovery.");
+            throw new InvalidDataException("Profile changed before key recovery.");
         var source = await BackupFile.OpenVerifiedAsync(original.Value.Path, original.Value.Copy, token).ConfigureAwait(false);
-        var previous = source.State.Assignments.SingleOrDefault(a => a.Key == Keys108.SuperA);
+        var previous = source.State.Assignments.SingleOrDefault(a => a.Key == plan.Key);
         token.ThrowIfCancellationRequested();
         restoring = true;
-        await session.SetSuperAAsync(previous, original.Value, token).ConfigureAwait(false);
+        await session.SetMappingAsync(plan.Key, previous, original.Value, token).ConfigureAwait(false);
         if (!IsOriginal(await ReadAsync(baseline, token).ConfigureAwait(false)))
             throw new InvalidDataException("Original profile not confirmed.");
         return TrialResult.Restored;
@@ -99,6 +100,8 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
         if (!devices.Contains(plan.Device) || devices.Count(d => d.CanRead && !d.IsReceiver) != 1) return null;
         var capture = Backup.Capture(plan.Device, state, DateTimeOffset.UtcNow, automatic: true);
         await BackupFile.ValidateAsync(capture, token).ConfigureAwait(false);
+        if (ProfileNamePlan.CheckUsb(capture) != null ||
+            !Keys108.Buttons.Contains(plan.Key) && state.DirectKey != plan.Key) return null;
         return new BackupComparison(baseline, capture).CanPreview ? capture : null;
     }
 
@@ -108,6 +111,13 @@ internal sealed class SuperATrial(SuperAPlan plan, BackupHistory history, ISuper
     private bool IsExpected(Backup current) => current.State.Profile == plan.Expected.Profile &&
         current.State.Locks == plan.Expected.Locks &&
         current.State.Assignments.OrderBy(a => a.Key).SequenceEqual(plan.Expected.Assignments.OrderBy(a => a.Key));
+
+    // FF is skipped by the slot merge. A stored self-mapping cannot be replayed as data
+    // because firmware interprets the same bytes as a request to clear the slot.
+    internal static bool CanEncode(byte key, Assignment? action) => Keys108.IsKnown(key) &&
+        (action == null || action.Key == key && KnownAction(action) &&
+         !BitConverter.GetBytes(action.Value).Contains((byte)0xFF) &&
+         (action.Value & 0x00FFFFFF) != (uint)key << 8);
 
     // Restrict the trial to actions with known meanings, even if a generic preview can show the raw code.
     internal static bool KnownAction(Assignment action) => action.Type switch

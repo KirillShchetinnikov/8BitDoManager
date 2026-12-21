@@ -25,7 +25,7 @@ internal static partial class Offline
                         throw new Exception("Missing pre-change backup");
                     keyboard.Battery--;
                 };
-                var trial = new SuperATrial(plan, history, keyboard);
+                var trial = new KeyMappingTrial(plan, history, keyboard);
                 var results = await Task.WhenAll(trial.RunAsync(), trial.RunAsync());
                 var copies = (await history.ListAsync()).Select(e => e.Copy!).ToArray();
                 var final = await keyboard.ProfileAsync();
@@ -45,7 +45,7 @@ internal static partial class Offline
             var unchanged = new SimulatedKeyboard { SuperA = F13 };
             var same = new SuperAPlan(Usb, await unchanged.ProfileAsync(), 0x6800);
             var noChange = History();
-            Check(!same.HasChange && await new SuperATrial(same, noChange, unchanged).RunAsync() == TrialResult.NoChange &&
+            Check(!same.HasChange && await new KeyMappingTrial(same, noChange, unchanged).RunAsync() == TrialResult.NoChange &&
                 unchanged.Attempts.Count == 0 && !Directory.Exists(noChange.Folder), "original action has no diff or side effects");
 
             await CheckTrialLimitsAsync(change, History);
@@ -59,7 +59,7 @@ internal static partial class Offline
     {
         async Task ViewOnly(string reason, SimulatedKeyboard keyboard, SuperAPlan? draft = null)
         {
-            var trial = new SuperATrial(draft ?? plan, history(), keyboard);
+            var trial = new KeyMappingTrial(draft ?? plan, history(), keyboard);
             Check(await trial.RunAsync() == TrialResult.ViewOnly && keyboard.Attempts.Count == 0, reason);
         }
 
@@ -87,12 +87,12 @@ internal static partial class Offline
 
         var broken = new SimulatedKeyboard { Incomplete = true };
         await ExpectAsync<InvalidDataException>("incomplete source reports",
-            () => new SuperATrial(plan, history(), broken).RunAsync());
+            () => new KeyMappingTrial(plan, history(), broken).RunAsync());
         var blocked = history();
         await File.WriteAllTextAsync(blocked.Folder, "file");
         var keyboard = new SimulatedKeyboard();
         await ExpectAsync<IOException>("backup failure stops the trial",
-            () => new SuperATrial(plan, blocked, keyboard).RunAsync());
+            () => new KeyMappingTrial(plan, blocked, keyboard).RunAsync());
         Check(keyboard.Attempts.Count == 0 && broken.Attempts.Count == 0, "no change without a verified copy");
 
         var damaged = history();
@@ -104,14 +104,14 @@ internal static partial class Offline
             }
         };
         await ExpectAsync<InvalidDataException>("checkpoint damaged during the last profile check",
-            () => new SuperATrial(plan, damaged, tampered).RunAsync());
+            () => new KeyMappingTrial(plan, damaged, tampered).RunAsync());
         Check(tampered.Attempts.Count == 0, "damaged checkpoint stops the first change");
     }
 
     private static async Task CheckTrialRecoveryAsync(SuperAPlan plan, Func<BackupHistory> history)
     {
         var ignored = new SimulatedKeyboard { IgnoreNext = true };
-        var missing = new SuperATrial(plan, history(), ignored);
+        var missing = new KeyMappingTrial(plan, history(), ignored);
         Check(await missing.RunAsync() == TrialResult.NotApplied && await missing.RunAsync() == TrialResult.NotApplied &&
             ignored.Attempts.Count == 1, "readback detects an ignored assignment without a retry");
 
@@ -119,7 +119,7 @@ internal static partial class Offline
         {
             var keyboard = new SimulatedKeyboard();
             keyboard.OnChanged = n => { if (n == step) throw new TimeoutException(); };
-            var trial = new SuperATrial(plan, history(), keyboard);
+            var trial = new KeyMappingTrial(plan, history(), keyboard);
             await ExpectAsync<TimeoutException>($"lost confirmation at step {step}", () => trial.RunAsync());
             int reads = keyboard.Reads;
             keyboard.OnRead = _ =>
@@ -133,15 +133,15 @@ internal static partial class Offline
 
         var disconnected = new SimulatedKeyboard();
         disconnected.OnRead = n => { if (n == 3) throw new IOException("Unplugged"); };
-        var pending = new SuperATrial(plan, history(), disconnected);
+        var pending = new KeyMappingTrial(plan, history(), disconnected);
         await ExpectAsync<IOException>("disconnect before reading back F13", () => pending.RunAsync());
-        Check(await new SuperATrial(plan, history(), disconnected).RunAsync() == TrialResult.ViewOnly &&
+        Check(await new KeyMappingTrial(plan, history(), disconnected).RunAsync() == TrialResult.ViewOnly &&
             disconnected.Attempts.Count == 1 && await pending.RunAsync() == TrialResult.Restored &&
             disconnected.Attempts.SequenceEqual([F13, null]), "only the interrupted trial can resume after reconnect");
 
         using var cancel = new CancellationTokenSource();
         var cancelled = new SimulatedKeyboard { OnChanged = n => { if (n == 1) cancel.Cancel(); } };
-        var interrupted = new SuperATrial(plan, history(), cancelled);
+        var interrupted = new KeyMappingTrial(plan, history(), cancelled);
         await ExpectAsync<OperationCanceledException>("cancel between change and readback",
             () => interrupted.RunAsync(cancel.Token));
         cancelled.Devices = [Usb, Usb with { Path = Usb.Path + "2" }];
@@ -157,7 +157,7 @@ internal static partial class Offline
         var files = history();
         corrupt.OnChanged = _ => File.WriteAllText(Directory.GetFiles(files.Folder).Single(), "{}");
         await ExpectAsync<InvalidDataException>("damaged recovery copy blocks rollback",
-            () => new SuperATrial(plan, files, corrupt).RunAsync());
+            () => new KeyMappingTrial(plan, files, corrupt).RunAsync());
         Check(corrupt.Attempts.SequenceEqual([F13]), "no unverified restore from memory");
 
         foreach (int read in new[] { 3, 4, 5 })
@@ -165,7 +165,7 @@ internal static partial class Offline
             var conflict = new SimulatedKeyboard();
             conflict.OnRead = n => { if (n == read) conflict.OrdinaryA = new(4, 12, 0xE2); };
             await ExpectAsync<InvalidDataException>($"detect unrelated changes at read {read}",
-                () => new SuperATrial(plan, history(), conflict).RunAsync());
+                () => new KeyMappingTrial(plan, history(), conflict).RunAsync());
             Check(conflict.Attempts.Count == (read == 5 ? 2 : 1) && conflict.OrdinaryA.Value == 0xE2,
                 "never overwrite an unrelated key or claim a full restore");
         }

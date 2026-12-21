@@ -5,7 +5,7 @@ internal static partial class Offline
 {
     // Independent of the plan: generate fresh input reports from the simulated keys and
     // pass every request through Reports' strict read-only allowlist.
-    private sealed class SimulatedKeyboard : ISuperASession
+    private sealed class SimulatedKeyboard : IKeyMappingSession
     {
         internal HidDevice[] Devices = [Usb];
         internal string Name = "Work";
@@ -17,6 +17,9 @@ internal static partial class Offline
         internal bool Incomplete;
         internal Assignment? SuperA;
         internal Assignment OrdinaryA = new(4, 12, 0xCD);
+        internal byte TrialKey = Keys108.SuperA;
+        internal readonly Dictionary<byte, Assignment?> Overrides = [];
+        internal byte? DirectKey => Keys108.Buttons.Contains(TrialKey) ? null : TrialKey;
         internal readonly List<Assignment?> Attempts = [];
         internal int Reads;
         internal Action<int>? OnRead;
@@ -31,21 +34,27 @@ internal static partial class Offline
             return (Devices, await ProfileAsync(token));
         }
 
-        public Task SetSuperAAsync(Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
+        public Task SetMappingAsync(byte key, Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if (assignment != null && assignment.Key != Keys108.SuperA) throw new Exception("Wrong key");
+            if (key != TrialKey || assignment != null && assignment.Key != key) throw new Exception("Wrong key");
             Attempts.Add(assignment);
-            if (!IgnoreNext) SuperA = assignment;
+            if (!IgnoreNext) SetSlot(key, assignment);
             IgnoreNext = false;
             OnChanged?.Invoke(Attempts.Count);
             return Task.CompletedTask;
         }
 
+        internal void SetSlot(byte key, Assignment? value)
+        {
+            if (key == Keys108.SuperA) SuperA = value;
+            else Overrides[key] = value;
+        }
+
         internal async Task<KeyboardState> ProfileAsync(CancellationToken token = default)
         {
             using var reports = ProfileReports();
-            var state = await Retro108.ReadAsync(reports, token);
+            var state = await Retro108.ReadAsync(reports, token, directKey: DirectKey);
             return Incomplete ? state with { Responses = state.Responses.Skip(1).ToArray() } : state;
         }
 
@@ -57,7 +66,18 @@ internal static partial class Offline
                     (byte)((i + 1) * 29 < name.Length ? 1 : 0), .. part])).ToArray();
             List<Assignment> keys = NoOtherKeys ? [] : [OrdinaryA, new(232, 1, 2), new(240, 7, 0x2900)];
             if (SuperA != null) keys.Add(SuperA);
-            var index = keys.SelectMany(a => new[] { a.Key, a.Type }).ToArray();
+            foreach (var (key, value) in Overrides)
+            {
+                keys.RemoveAll(a => a.Key == key);
+                if (value != null) keys.Add(value);
+            }
+            var index = keys.Chunk(15).Select((part, i) =>
+            {
+                var report = Packet([0x81, .. part.SelectMany(a => new[] { a.Key, a.Type })]);
+                if ((i + 1) * 15 < keys.Count) report[32] = 1;
+                return report;
+            }).DefaultIfEmpty(Packet(0x81));
+            var empty = Keys108.Buttons.Append(TrialKey).Except(keys.Select(a => a.Key));
             var version = Version.ToArray();
             var tail = VersionTail.ToArray();
             if (OtherFirmware)
@@ -67,9 +87,9 @@ internal static partial class Offline
             }
             return new Reports([
                 .. pages, Packet(0x88, Flags), Packet(0x82, Macro),
-                Packet([0x81, .. index]),
+                .. index,
                 .. keys.Select(a => Packet([0x83, a.Key, a.Type, .. BitConverter.GetBytes(a.Value)])),
-                .. Keys108.Buttons.Except(keys.Select(a => a.Key)).Select(key => Packet(0x83, key)),
+                .. empty.Select(key => Packet(0x83, key)),
                 version, tail, Packet(6, 26, 0, 0xC8, 0x2D, 9, 0x52, 20, 1, 0, Battery, 2)
             ]);
         }

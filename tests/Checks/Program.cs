@@ -58,6 +58,12 @@ if (args is ["--super-a-plan", var path])
     return;
 }
 
+if (args is ["--keys"])
+{
+    await Offline.CheckKeysAsync();
+    return;
+}
+
 if (args is ["--super-a"])
 {
     await Offline.CheckSuperAAsync();

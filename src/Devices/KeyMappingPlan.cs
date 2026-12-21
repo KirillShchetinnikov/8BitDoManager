@@ -1,17 +1,20 @@
 namespace BitDo.Devices;
 
 // The expected profile contains settings only. Raw reports always belong to an actual reading.
-public sealed class SuperAPlan
+public class KeyMappingPlan
 {
     public HidDevice Device { get; }
     public KeyboardState Original { get; }
     public Assignment? Before { get; }
-    public Assignment After { get; }
+    public byte Key { get; }
+    public Assignment? After { get; }
     public bool HasChange => Before != After;
     public ProfilePreview Expected { get; }
 
-    public SuperAPlan(HidDevice device, KeyboardState original, ushort usage)
+    public KeyMappingPlan(HidDevice device, KeyboardState original, byte key, ushort usage)
     {
+        if (!Keys108.IsKnown(key)) throw new ArgumentOutOfRangeException(nameof(key));
+        Key = key;
         Device = device;
         Original = original with
         {
@@ -19,11 +22,17 @@ public sealed class SuperAPlan
             MacroKeys = Array.AsReadOnly(original.MacroKeys.ToArray()),
             Responses = Array.AsReadOnly(original.Responses.ToArray())
         };
-        Before = Original.Assignments.SingleOrDefault(a => a.Key == Keys108.SuperA);
-        After = new(Keys108.SuperA, 7, usage);
+        Before = Original.Assignments.SingleOrDefault(a => a.Key == key);
+        // The firmware clears the slot when a key maps to itself without a modifier.
+        After = usage == key << 8 ? null : new(key, 7, usage);
         var mappings = Original.Assignments.ToList();
-        if (Before == null) mappings.Add(After);
+        if (After == null) mappings.RemoveAll(a => a.Key == key);
+        else if (Before == null) mappings.Add(After);
         else mappings[mappings.IndexOf(Before)] = After;
         Expected = new(Original.Profile, Original.Locks, mappings.AsReadOnly()) { MacroKeys = Original.MacroKeys };
     }
 }
+
+// Preserve the original public entry point.
+public sealed class SuperAPlan(HidDevice device, KeyboardState original, ushort usage)
+    : KeyMappingPlan(device, original, Keys108.SuperA, usage);

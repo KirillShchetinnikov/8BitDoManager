@@ -12,6 +12,11 @@ public sealed record KeyboardState(string Profile, byte Locks,
 {
     [JsonRequired]
     public IReadOnlyList<string> Responses { get; init; } = [];
+
+    // Only a wired trial may request an additional ordinary key missing from the index.
+    // Omit this field in existing captures so their format-1 digest stays identical.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public byte? DirectKey { get; init; }
 }
 
 public sealed record Assignment(byte Key, byte Type, uint Value)
@@ -26,13 +31,16 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
     private readonly List<string> responses = [];
     private enum Query : byte { Battery = 0x06, Profile = 0x80, Index = 0x81, Macros = 0x82, Mapping = 0x83, Locks = 0x88 }
 
-    public static async Task<KeyboardState> ReadAsync(Stream stream, CancellationToken token, bool receiver = false)
+    public static async Task<KeyboardState> ReadAsync(Stream stream, CancellationToken token, bool receiver = false,
+        byte? directKey = null)
     {
+        if (directKey is byte key && (receiver || !Keys108.IsKnown(key) || Keys108.Buttons.Contains(key)))
+            throw new InvalidDataException("Invalid direct key query.");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
-            return await new Retro108(stream, limit.Token, receiver).ReadProfileAsync();
+            return await new Retro108(stream, limit.Token, receiver).ReadProfileAsync(directKey);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -84,7 +92,7 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         return report;
     }
 
-    private async Task<KeyboardState> ReadProfileAsync()
+    private async Task<KeyboardState> ReadProfileAsync(byte? directKey)
     {
         // The receiver alone can enumerate without a keyboard. Require the paired 5209
         // to identify itself. The B2 version command would identify the receiver instead.
@@ -101,7 +109,9 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         var assignments = new List<Assignment>();
         var index = await ReadIndexAsync();
         // Verify all ten accessory buttons directly, even with an empty mapping index.
-        foreach (byte key in index.Keys.Union(Keys108.Buttons))
+        var keys = index.Keys.Union(Keys108.Buttons);
+        if (directKey is byte extra && !index.ContainsKey(extra)) keys = keys.Append(extra);
+        foreach (byte key in keys)
         {
             var data = await QueryAsync(Query.Mapping, key);
             uint value = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4));
@@ -125,7 +135,7 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         token.ThrowIfCancellationRequested();
         return new(profile, locks, assignments.AsReadOnly(), macros.AsReadOnly(), firmware, estimate)
         {
-            Responses = responses.AsReadOnly()
+            Responses = responses.AsReadOnly(), DirectKey = directKey
         };
     }
 

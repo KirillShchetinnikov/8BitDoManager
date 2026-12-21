@@ -62,7 +62,7 @@ public static class BackupFile
         // A syntactically valid JSON file or a matching digest alone cannot establish completeness.
         using var replay = new Replay(state.Responses);
         KeyboardState decoded;
-        try { decoded = await Retro108.ReadAsync(replay, token, receiver).ConfigureAwait(false); }
+        try { decoded = await Retro108.ReadAsync(replay, token, receiver, state.DirectKey).ConfigureAwait(false); }
         catch (DecoderFallbackException ex) { throw new InvalidDataException("UTF-16", ex); }
         if (!state.Responses.SequenceEqual(decoded.Responses) || state.Profile != decoded.Profile ||
             state.Locks != decoded.Locks || !state.Assignments.SequenceEqual(decoded.Assignments) ||

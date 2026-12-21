@@ -10,17 +10,17 @@ using System.Windows.Media;
 
 internal static partial class Program
 {
-    private sealed class DraftSimulation(HidDevice device) : ISuperASession
+    private sealed class DraftSimulation(HidDevice device) : IKeyMappingSession
     {
         internal KeyboardState State = Sample(true);
 
         public Task<(IReadOnlyList<HidDevice>, KeyboardState)> ReadAsync(CancellationToken token) =>
             Task.FromResult<(IReadOnlyList<HidDevice>, KeyboardState)>(([device], State));
 
-        public Task SetSuperAAsync(Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
+        public Task SetMappingAsync(byte key, Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if (assignment is not { Key: Keys108.SuperA, Type: 7 }) throw new Exception("Unexpected draft action");
+            if (key != Keys108.SuperA || assignment is not { Key: Keys108.SuperA, Type: 7 }) throw new Exception("Unexpected draft action");
             State = Sample(true, checked((ushort)assignment.Value));
             return Task.CompletedTask;
         }
@@ -173,7 +173,7 @@ internal static partial class Program
         var simulated = new DraftSimulation(device);
         var isolated = new BackupHistory(Path.Combine(history.Folder, "Trial"));
         int copies = (await history.ListAsync()).Count;
-        Verify(await new SuperATrial(plan, isolated, simulated).RunAsync() == TrialResult.Restored &&
+        Verify(await new KeyMappingTrial(plan, isolated, simulated).RunAsync() == TrialResult.Restored &&
             simulated.State.Responses.SequenceEqual(state.Responses) && view.Changes.Count == 2 &&
             (await isolated.ListAsync()).Count == 2 && (await history.ListAsync()).Count == copies &&
             reads == beforePreview, "trial from the editor leaves the window, its reader and backup history untouched");

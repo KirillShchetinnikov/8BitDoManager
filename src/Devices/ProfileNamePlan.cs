@@ -55,7 +55,7 @@ public static class ProfileNamePlan
             [0x54, 6, _, _, 0xC8, 0x2D, 9, 0x52, ..])
             return ProfileNameStatus.Incomplete;
         if (state.MacroKeys.Count != 0) return ProfileNameStatus.Macros;
-        if (state.Locks > 7 || !state.Assignments.All(SuperATrial.KnownAction))
+        if (state.Locks > 7 || !state.Assignments.All(KeyMappingTrial.KnownAction))
             return ProfileNameStatus.UnknownSettings;
         foreach (var response in state.Responses.Where(s => s.StartsWith("5483", StringComparison.OrdinalIgnoreCase)))
         {

@@ -50,14 +50,14 @@ internal static partial class Program
             view.ProfileName.Text = "   ";
             Verify(!view.CreateButton.IsEnabled, "blank name rejected in the editor");
             view.ProfileName.Text = "Основной";
-            Verify(view.CreateButton.IsEnabled && layout.SuperA?.After.Value == 0x6800, "valid name with a separate Super A draft");
+            Verify(view.CreateButton.IsEnabled && layout.SuperA?.After?.Value == 0x6800, "valid name with a separate Super A draft");
             if (preview != null) await RenderWindowAsync(window, preview, "new-profile", 1260, 743);
             Click(view.CreateButton);
             await WaitAsync(() => view.Saved.Items.Count == 1 && view.NewButton.IsEnabled);
             var local = (await store.ListAsync()).Single().Profile!;
             Verify(local.Name == "Основной" && local.Settings.Assignments.Single(a => a.Key == 233).Value == 0x06E0 &&
                 local.Settings.Locks == 5 && view.Heading.Text == local.Name && view.Feedback.Text.Contains("сохранён") &&
-                reads == 1 && window.Profile.Text == "Work" && layout.SuperA?.After.Value == 0x6800 &&
+                reads == 1 && window.Profile.Text == "Work" && layout.SuperA?.After?.Value == 0x6800 &&
                 (await history.ListAsync()).Count == 1 && (await history.LatestProfileAsync())!.State.Profile == "Work",
                 "create from actual settings without changing live data, cache, history or draft");
             Click(window.LanguageButton);

@@ -3,8 +3,11 @@ namespace BitDo.Devices;
 public static class Keys108
 {
     public const byte SuperA = 0xE9;
-    private static readonly byte[] Extra = [SuperA, 232, 240, 241, 238, 239, 236, 237, 234, 235];
+    public const byte SuperB = 0xE8;
+    private static readonly byte[] Extra = [SuperA, SuperB, 240, 241, 238, 239, 236, 237, 234, 235];
     public static IReadOnlyList<byte> Buttons { get; } = Array.AsReadOnly(Extra);
+    public static IReadOnlyList<byte> Remappable { get; } = Array.AsReadOnly(Enumerable.Range(0, 256)
+        .Select(id => (byte)id).Where(IsKnown).ToArray());
 
     // Standard keyboard usages except non-US #, Num Lock and Right Win.
     public static bool IsKnown(byte key) => key is >= 4 and <= 0x63 and not (0x32 or 0x53)

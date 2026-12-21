@@ -4,7 +4,7 @@ using System.Text;
 
 // The first USB trial is deliberately limited to Super A -> F13 -> its original setting.
 internal sealed class SuperAProbe(HidDevice device, Func<IReadOnlyList<HidDevice>> discover,
-    Stream stream, BackupHistory history) : ISuperASession
+    Stream stream, BackupHistory history) : IKeyMappingSession
 {
     private string Pending => Path.Combine(history.Folder, "SuperA.pending");
 
@@ -29,7 +29,7 @@ internal sealed class SuperAProbe(HidDevice device, Func<IReadOnlyList<HidDevice
             var plan = new SuperAPlan(device, source.Copy.State, SuperAProtocol.F13);
             if (!plan.HasChange) throw new InvalidDataException("Исходная копия уже содержит F13.");
             if (!confirm($"Восстановить Super A из {source.Path}?")) return TrialResult.ViewOnly;
-            result = await SuperATrial.RestoreAsync(plan, history, this, source, token);
+            result = await KeyMappingTrial.RestoreAsync(plan, history, this, source, token);
         }
         else
         {
@@ -38,7 +38,7 @@ internal sealed class SuperAProbe(HidDevice device, Func<IReadOnlyList<HidDevice
             if (!plan.HasChange) return TrialResult.NoChange;
             if (!confirm($"Временно назначить Super A на F13 и вернуть прежнее действие ({plan.Before?.Hex ?? "пусто"})?"))
                 return TrialResult.ViewOnly;
-            var trial = new SuperATrial(plan, history, this);
+            var trial = new KeyMappingTrial(plan, history, this);
             result = await trial.ApplyAsync(token);
             if (result == TrialResult.Applied)
             {
@@ -65,8 +65,9 @@ internal sealed class SuperAProbe(HidDevice device, Func<IReadOnlyList<HidDevice
         return (devices, state);
     }
 
-    public async Task SetSuperAAsync(Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
+    public async Task SetMappingAsync(byte key, Assignment? assignment, (string Path, Backup Copy) original, CancellationToken token)
     {
+        if (key != Keys108.SuperA) throw new InvalidDataException("Invalid key.");
         if (assignment == SuperAProtocol.Target)
         {
             // Publish without replacing a pending receipt, even if a second process won the race.
