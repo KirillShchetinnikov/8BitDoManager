@@ -32,10 +32,13 @@ internal static partial class Program
                     Console.WriteLine($"Playback: {SystemAudio.Count(0)}, capture: {SystemAudio.Count(1)}");
                     if (SystemAudio.Count(1) > 0) { _ = SystemAudio.Muted(); Console.WriteLine("Read mute state"); }
                 }
+                else if (args is ["--diagnostics-preview", var destination]) await DiagnosticsAsync(destination);
                 else if (args is ["--preview", var folder]) await PreviewAsync(folder);
                 else if (args is ["--profiles-preview", var profiles]) await ProfilesAsync(profiles);
                 else
                 {
+                    BatteryChecks();
+                    await DiagnosticsAsync(null);
                     KeyTestChecks();
                     PressChecks();
                     await SoftwareChecks();
@@ -56,6 +59,48 @@ internal static partial class Program
             }
         });
         return app.Run();
+    }
+
+    private static async Task DiagnosticsAsync(string? folder)
+    {
+        foreach (bool dark in new[] { false, true })
+        {
+            var window = new MainWindow(new(Dark: dark, English: dark), () => [], (_, _) => throw new Exception());
+            new WindowInteropHelper(window).EnsureHandle();
+            window.Width = dark ? 1340 : 820;
+            window.Height = dark ? 778 : 620;
+            await window.LoadAsync(true);
+            window.DiagnosticsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Verify(window.Diagnostics.Visibility == Visibility.Visible && !window.TestToggle.IsEnabled &&
+                window.TestBoard.Children.Count == 116 && window.PowerBar.Value == 0 &&
+                window.PowerTitle.Text.Contains(dark ? "unknown" : "неизвестно"), "offline diagnostics and battery");
+            if (folder != null)
+                await RenderWindowAsync(window, folder, dark ? "dark" : "compact", (int)window.Width, (int)window.Height);
+            window.Close();
+        }
+    }
+
+    private static void BatteryChecks()
+    {
+        var temp = Directory.CreateTempSubdirectory("8bd-battery-");
+        try
+        {
+            string path = Path.Combine(temp.FullName, "Battery.json");
+            using var full = MainWindow.LevelIcon(100);
+            using var low = MainWindow.LevelIcon(15);
+            Verify(full.Width == 32 && low.Height == 32, "numeric battery icons");
+            var log = new BatteryLog(path);
+            var first = new PowerSample(DateTimeOffset.UtcNow, "Bluetooth", 20, ChargeState.Discharging);
+            Verify(log.Add(first) && !log.Add(first) && log.Rows.Count == 1, "low battery notification once");
+            Verify(!log.Add(first with { Level = 24 }) && !log.Add(first) &&
+                !log.Add(first with { Level = 25 }) && !log.Add(first with { Charge = ChargeState.Charging }) &&
+                log.Add(first), "charge suppression and hysteresis");
+            log.Add(first with { Time = first.Time.AddHours(1) });
+            Verify(new BatteryLog(path).Rows.SequenceEqual(log.Rows) && log.Rows.Count == 7, "hourly history survives restart");
+            File.WriteAllText(path, "[null]");
+            Verify(new BatteryLog(path).Failed, "invalid battery history isolated");
+        }
+        finally { temp.Delete(true); }
     }
 
     private static void KeyTestChecks()

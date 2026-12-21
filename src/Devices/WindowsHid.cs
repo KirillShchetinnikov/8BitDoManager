@@ -57,6 +57,14 @@ public static class WindowsHid
         finally { HidD_FreePreparsedData(data); }
     }
 
+    public static async Task<(byte? Level, byte? Flag)> ReadBatteryAsync(HidDevice device, CancellationToken token)
+    {
+        if (!device.CanRead || (!device.IsReceiver && device.Revision != 0x114)) return default;
+        token.ThrowIfCancellationRequested();
+        using var stream = OpenVerified(device, FileShare.ReadWrite);
+        return await new Retro108(stream, token, device.IsReceiver).BatteryAsync().ConfigureAwait(false);
+    }
+
     public static async Task<KeyboardState> ReadAsync(HidDevice device, CancellationToken token)
     {
         if (!device.CanRead) throw new NotSupportedException(device.Model);

@@ -8,7 +8,8 @@ using Windows.Devices.Bluetooth.GenericAttributeProfile;
 namespace BitDo.Devices;
 
 // Separate from KeyboardState: no profile, raw HID responses or backup can be inferred from GATT.
-public sealed record BluetoothInfo(string? Firmware, byte? BatteryLevel);
+public enum ChargeState { Unknown, Charging, Discharging, Inactive }
+public sealed record BluetoothInfo(string? Firmware, byte? BatteryLevel, ChargeState Charge = ChargeState.Unknown);
 
 public static class BluetoothReader
 {
@@ -51,7 +52,21 @@ public static class BluetoothReader
             var level = await ReadValueAsync(battery, GattCharacteristicUuids.BatteryLevel, token);
             if (keyboard.ConnectionStatus != BluetoothConnectionStatus.Connected)
                 throw new IOException("Bluetooth disconnected");
-            return Parse(device, identity, firmware, level);
+            var parsed = Parse(device, identity, firmware, level);
+            // Optional BAS 1.1 Battery Level Status. Older keyboards may only expose 2A19.
+            using var optional = CancellationTokenSource.CreateLinkedTokenSource(token);
+            optional.CancelAfter(750);
+            try
+            {
+                var status = await ReadValueAsync(battery, new Guid("00002bed-0000-1000-8000-00805f9b34fb"), optional.Token)
+                    .WaitAsync(optional.Token);
+                return parsed with { Charge = ParseStatus(status) };
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested &&
+                ex is COMException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or NotSupportedException)
+            {
+                return parsed;
+            }
         }
         finally
         {
@@ -67,6 +82,13 @@ public static class BluetoothReader
         if (result.Status != GattCommunicationStatus.Success || result.Characteristics.Count != 1) return [];
         var value = await result.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(token);
         return value.Status == GattCommunicationStatus.Success ? value.Value.ToArray() : [];
+    }
+
+    internal static ChargeState ParseStatus(ReadOnlySpan<byte> status)
+    {
+        if (status.Length < 3 || status[0] > 7 || (status[1] & 1) == 0) return ChargeState.Unknown;
+        int expected = 3 + (status[0] & 1) * 2 + ((status[0] >> 1) & 1) + ((status[0] >> 2) & 1);
+        return status.Length == expected ? (ChargeState)((status[1] >> 5) & 3) : ChargeState.Unknown;
     }
 
     internal static BluetoothInfo Parse(HidDevice device, ReadOnlySpan<byte> identity,

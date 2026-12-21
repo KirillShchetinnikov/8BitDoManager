@@ -12,6 +12,31 @@ public partial class MainWindow
     private uint? lastPid;
     private string fallback = "";
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool DestroyIcon(nint icon);
+
+    internal static System.Drawing.Icon LevelIcon(byte percent)
+    {
+        using var bitmap = new System.Drawing.Bitmap(32, 32);
+        using var graphics = System.Drawing.Graphics.FromImage(bitmap);
+        graphics.Clear(percent <= 20 ? System.Drawing.Color.Firebrick : System.Drawing.Color.FromArgb(25, 116, 91));
+        graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using var font = new System.Drawing.Font("Segoe UI", percent == 100 ? 16 : 22,
+            System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
+        using var format = new System.Drawing.StringFormat
+        {
+            Alignment = System.Drawing.StringAlignment.Center, LineAlignment = System.Drawing.StringAlignment.Center,
+            FormatFlags = System.Drawing.StringFormatFlags.NoWrap
+        };
+        graphics.DrawString(percent.ToString(), font, System.Drawing.Brushes.White, new System.Drawing.PointF(16, 16), format);
+        var handle = bitmap.GetHicon();
+        try { return (System.Drawing.Icon)System.Drawing.Icon.FromHandle(handle).Clone(); }
+        finally { DestroyIcon(handle); }
+    }
+
+    private System.Drawing.Icon? BatteryIcon() => level is byte percent && batteryLog != null
+        ? LevelIcon(percent) : System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+
     private void SetupSwitcher()
     {
         foregroundTimer.Tick += (_, _) =>
@@ -47,13 +72,21 @@ public partial class MainWindow
     private void RefreshSwitcher()
     {
         ClearSwitcher();
-        if (!runActions || editingActions || lifetime.IsCancellationRequested) return;
+        bool actions = runActions && !editingActions;
+        if (lifetime.IsCancellationRequested || !actions && batteryLog == null) return;
         var settings = software.Settings;
-        if (settings.Apps.Length > 0) foregroundTimer.Start();
-        bool macros = settings.Rules.Any(r => r.Action.Kind == ActionKind.Macro);
-        if (settings.Profiles.Length < 2 && !macros) return;
+        if (actions && settings.Apps.Length > 0) foregroundTimer.Start();
+        bool macros = actions && settings.Rules.Any(r => r.Action.Kind == ActionKind.Macro);
+        if (batteryLog == null && settings.Profiles.Length < 2 && !macros) return;
         var menu = new Forms.ContextMenuStrip();
-        foreach (var name in settings.Profiles)
+        if (batteryLog != null)
+            menu.Items.Add(T("Диагностика", "Diagnostics"), null, (_, _) =>
+            {
+                WindowState = WindowState.Normal;
+                Activate();
+                Navigate(DiagnosticsButton, new RoutedEventArgs());
+            });
+        foreach (var name in actions ? settings.Profiles : Array.Empty<string>())
         {
             var item = new Forms.ToolStripMenuItem(name.Replace("&", "&&")) { Tag = name };
             item.Click += (_, _) => software.Switch(name);
@@ -71,8 +104,8 @@ public partial class MainWindow
         };
         tray = new Forms.NotifyIcon
         {
-            Text = "8BitDo Manager", ContextMenuStrip = menu,
-            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Visible = true
+            Text = TrayText, ContextMenuStrip = menu,
+            Icon = BatteryIcon(), Visible = true
         };
         tray.DoubleClick += (_, _) => { WindowState = WindowState.Normal; Activate(); };
     }

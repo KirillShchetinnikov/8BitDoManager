@@ -51,6 +51,13 @@ internal sealed class Retro108(Stream stream, CancellationToken token, bool rece
         }
     }
 
+    internal async Task<(byte? Level, byte Flag)> BatteryAsync()
+    {
+        var reply = await QueryAsync(Query.Battery);
+        if (!IsRetro108(reply)) throw new InvalidDataException("Battery ID");
+        return (reply[11] <= 100 ? reply[11] : null, reply[12]);
+    }
+
     private async Task<byte[]> QueryAsync(Query command, byte key = 0)
     {
         if (command is Query.Mapping or Query.MacroName or Query.MacroValue ? !Keys108.IsKnown(key) :

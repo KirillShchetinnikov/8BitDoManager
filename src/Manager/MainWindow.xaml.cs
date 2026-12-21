@@ -40,7 +40,10 @@ public partial class MainWindow : Window
 
     public MainWindow() : this(Preferences.Load(), WindowsHid.Discover, WindowsHid.ReadAsync,
         new BackupHistory(Path.Combine(AppContext.BaseDirectory, "Backups")),
-        profiles: new LocalProfiles(Path.Combine(AppContext.BaseDirectory, "Profiles"))) { }
+        profiles: new LocalProfiles(Path.Combine(AppContext.BaseDirectory, "Profiles")))
+    {
+        SetupBattery();
+    }
 
     internal MainWindow(Preferences preferences, Func<IReadOnlyList<HidDevice>> discover,
         Func<HidDevice, CancellationToken, Task<KeyboardState>> read, BackupHistory? history = null,
@@ -143,6 +146,7 @@ public partial class MainWindow : Window
 
     internal async Task LoadAsync(bool force, bool manual = false)
     {
+        if (polling != null) await polling.Task;
         if (loading) { pending = true; return; }
         if (lifetime.IsCancellationRequested) return;
         loading = true;
@@ -218,6 +222,9 @@ public partial class MainWindow : Window
         if (device != found.FirstOrDefault() || problem != null) test = new();
         devices = found;
         device = found.FirstOrDefault();
+        string? report = state?.Responses.LastOrDefault(r => r.Length == 66 && r.StartsWith("5406", StringComparison.Ordinal));
+        RecordPower(bluetooth?.BatteryLevel ?? state?.BatteryEstimate, bluetooth?.Charge ?? ChargeState.Unknown,
+            report == null ? null : Convert.ToByte(report.Substring(24, 2), 16));
         Render();
         if (history != null && Backups.Visibility == Visibility.Visible)
             await Backups.ReloadAsync(history, token, manual ? saved : null);
@@ -246,6 +253,7 @@ public partial class MainWindow : Window
     {
         settings = settings with { English = !settings.English };
         ui = new Presentation(settings.English);
+        if (batteryLog != null) RefreshSwitcher();
         SavePreferences();
     }
 
@@ -353,8 +361,7 @@ public partial class MainWindow : Window
         Firmware.Text = T("Прошивка   ", "Firmware   ") + (bluetooth?.Firmware ?? state?.Firmware ?? "—");
         Firmware.ToolTip = receiver ? T("Для версии прошивки клавиатуры подключите её по USB или Bluetooth.",
             "Connect via USB or Bluetooth to see the keyboard firmware version.") : null;
-        Battery.Text = T("Заряд   ", "Battery   ") + (bluetooth?.BatteryLevel is byte level ? $"{level}%" :
-            state?.BatteryEstimate is byte b ? $"≈ {b}%" : "—");
+        RenderPower();
         Battery.ToolTip = device?.IsBluetooth == true ? null :
             T("Предварительная оценка. Шкала ещё не проверена при разном заряде.",
             "Preliminary estimate. The scale has not been verified at different charge levels.");

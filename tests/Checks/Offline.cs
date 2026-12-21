@@ -76,6 +76,13 @@ internal static partial class Offline
         byte[] version = Version;
         byte[] tail = VersionTail;
         byte[] battery = Packet(6, 26, 0, 0xC8, 0x2D, 9, 0x52, 20, 1, 0, 100, 2);
+        using var poll = new Reports(battery);
+        Check(await new Retro108(poll, default, false).BatteryAsync() == (100, 2) && poll.Sent is ["520600"],
+            "battery poll sends just query 06");
+        Check(BluetoothReader.ParseStatus([0, 0x21, 0]) == ChargeState.Charging &&
+            BluetoothReader.ParseStatus([2, 0x41, 0, 41]) == ChargeState.Discharging &&
+            BluetoothReader.ParseStatus([2, 0x41, 0]) == ChargeState.Unknown &&
+            BluetoothReader.ParseStatus([0, 0x20, 0]) == ChargeState.Unknown, "optional Battery Level Status");
         using var empty = new Reports([Profile, Locks, Macros, Index, .. buttons, version, tail, battery]);
         var state = await Retro108.ReadAsync(empty, default);
         Check(state.Profile == "" && state.Locks == 0 && state.Assignments.Count == 0 &&
