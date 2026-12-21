@@ -1,6 +1,13 @@
 using BitDo.Devices;
 
 #if KEY_USB_PROBE
+if (args is ["--macro-usb", "F13" or "verify" or "restore"])
+{
+    try { await MacroProbe.RunAsync(args[1]); }
+    catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode = 1; }
+    return;
+}
+
 if (args is ["--settings-usb", var mode])
 {
     await SettingsProbe.RunAsync(mode);

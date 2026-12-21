@@ -77,6 +77,16 @@ internal static partial class Offline
             catch (IOException) when (missing != 0)
             {
                 Check(new UsbSettings(copies).NeedsRecovery, "macro recovery receipt");
+                if (missing == 2)
+                {
+                    try
+                    {
+                        await new UsbSettings(copies).RunAsync(Usb, await board.ProfileAsync(), null, wire,
+                            () => [Usb], default, verifyOnly: true);
+                        throw new Exception("Verification changed a macro");
+                    }
+                    catch (InvalidDataException) { Check(board.Macro == 233, "verification never restores by writing"); }
+                }
                 await Request(await board.ProfileAsync(), null);
             }
             Check(!new UsbSettings(copies).NeedsRecovery &&

@@ -117,7 +117,7 @@ public sealed class UsbSettings(BackupHistory history)
     }
 
     internal async Task<KeyboardState> RunAsync(HidDevice device, KeyboardState displayed, UsbChange? change, Stream stream,
-        Func<IReadOnlyList<HidDevice>> discover, CancellationToken token, bool temporary = false)
+        Func<IReadOnlyList<HidDevice>> discover, CancellationToken token, bool temporary = false, bool verifyOnly = false)
     {
         void CheckDevice()
         {
@@ -181,6 +181,7 @@ public sealed class UsbSettings(BackupHistory history)
             File.Move(Pending, Pending + "." + Guid.NewGuid().ToString("N") + ".done");
             return current.State;
         }
+        if (verifyOnly) throw new InvalidDataException("Original not confirmed.");
         Match(restore ? changed : original, current.State);
         var checkpoint = await history.SaveCheckpointAsync(current, token);
         if (!restore)
@@ -200,6 +201,9 @@ public sealed class UsbSettings(BackupHistory history)
             await MacroWire.SendAsync(stream, macro, !target.MacroKeys.Contains(edit.Key), CheckDevice, token);
         else
             await UsbReport.ExchangeAsync(stream, edit.Report(target), edit.Key == 0 ? "Locks" : Keys108.Name(edit.Key), token);
+        // A 1.15 keyboard returned incomplete telemetry immediately after 77.
+        // Allow the device to settle. Never repeat the write on a failed read.
+        if (edit.Macro != null) await Task.Delay(250, token);
         var verified = await ReadAsync();
         Match(target, verified.State);
         if (restore) File.Move(Pending, checkpoint.Path + ".done");
