@@ -8,6 +8,7 @@
     <ApplicationIcon>Logo.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <ProjectReference Include="../Devices/Devices.csproj" />
     <InternalsVisibleTo Include="WindowChecks" />
   </ItemGroup>

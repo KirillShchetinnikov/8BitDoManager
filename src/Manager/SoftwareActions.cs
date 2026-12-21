@@ -97,14 +97,49 @@ internal sealed record SoftwareAction(ActionKind Kind, string Value)
 
 internal sealed record Rule(string Profile, ButtonGesture Gesture, SoftwareAction Action);
 
+internal sealed record AppProfile(string Path, string Profile);
+
 internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] Rules)
 {
+    public string? BaseProfile { get; init; }
+    public AppProfile[] Apps { get; init; } = [];
+
+    internal string? ForApp(string path) => Apps.FirstOrDefault(a =>
+        a.Path.Equals(path, StringComparison.OrdinalIgnoreCase))?.Profile ?? BaseProfile;
+
+    internal ActionSettings ChangeName(string name, bool copy)
+    {
+        if (Profiles.Contains(name, StringComparer.OrdinalIgnoreCase)) throw new InvalidDataException("Profile");
+        string Replace(string value) => value == Active ? name : value;
+        SoftwareAction Rewrite(SoftwareAction action) => action.Kind switch
+        {
+            ActionKind.Profile => action with { Value = Replace(action.Value) },
+            ActionKind.Macro when action.Steps().Any(s => s.Kind == ActionKind.Profile && s.Value == Active) =>
+                action with { Value = string.Join("\n", action.Steps().Select(s => $"{s.Kind} {Rewrite(s).Value}")) },
+            _ => action
+        };
+        var result = copy ? this with
+        {
+            Active = name, Profiles = [.. Profiles, name],
+            Rules = [.. Rules, .. Rules.Where(r => r.Profile == Active).Select(r => r with { Profile = name })]
+        } : this with
+        {
+            Active = name, Profiles = Profiles.Select(Replace).ToArray(),
+            BaseProfile = BaseProfile == null ? null : Replace(BaseProfile),
+            Apps = Apps.Select(a => a with { Profile = Replace(a.Profile) }).ToArray(),
+            Rules = Rules.Select(r => r with { Profile = Replace(r.Profile), Action = Rewrite(r.Action) }).ToArray()
+        };
+        result.Validate();
+        return result;
+    }
+
     public WheelOptions Wheel { get; init; } = new();
     internal static readonly int[] LayerKeys = RetroLayout.Board.Where(k => k.Editable && k.Id < 224)
         .Select(k => k.Id).Distinct().Order().ToArray();
     internal static ActionSettings Empty => new("Default", ["Default"], []);
     internal SoftwareAction? Find(ButtonGesture gesture) =>
-        Rules.FirstOrDefault(r => r.Profile == Active && r.Gesture == gesture)?.Action;
+        Rules.FirstOrDefault(r => r.Profile == Active && r.Gesture == gesture)?.Action ??
+        Rules.FirstOrDefault(r => r.Profile == BaseProfile && r.Gesture == gesture)?.Action;
 
     internal ActionSettings Edit(ButtonGesture gesture, SoftwareAction? action)
     {
@@ -115,6 +150,11 @@ internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] R
 
     internal void Validate()
     {
+        if (BaseProfile != null && !Profiles.Contains(BaseProfile) || Apps.Any(a => a == null ||
+            !Profiles.Contains(a.Profile) || !Path.IsPathFullyQualified(a.Path) ||
+            !a.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) ||
+            Apps.DistinctBy(a => a.Path, StringComparer.OrdinalIgnoreCase).Count() != Apps.Length)
+            throw new InvalidDataException("Application");
         if (Wheel.Step is < 1 or > 20 || Wheel.Targets.Length != 4 || Wheel.Targets.Any(t => !Enum.IsDefined(t)))
             throw new InvalidDataException("Wheel");
         if (!Profiles.Contains(Active) || Profiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Profiles.Length ||

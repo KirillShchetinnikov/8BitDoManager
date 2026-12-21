@@ -61,6 +61,25 @@
             <Border Grid.Column="1" Style="{DynamicResource Panel}" Padding="14">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,0,6,0">
+                        <Expander x:Name="Manage" Foreground="{DynamicResource Ink}" Margin="0,0,0,12">
+                            <StackPanel Margin="4,8">
+                                <TextBlock x:Name="ManageHint" Style="{DynamicResource Hint}" TextWrapping="Wrap"/>
+                                <WrapPanel>
+                                    <Button x:Name="Duplicate" Click="ManageProfile"/>
+                                    <Button x:Name="Rename" Click="ManageProfile"/>
+                                </WrapPanel>
+                                <CheckBox x:Name="BaseBox" Foreground="{DynamicResource Ink}" Margin="0,8" Click="SetBase"/>
+                                <ComboBox x:Name="Executables"/>
+                                <WrapPanel>
+                                    <Button x:Name="AddApp" Click="ManageProfile"/>
+                                    <Button x:Name="DropApp" Click="ManageProfile"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button x:Name="Import" Click="ManageProfile"/>
+                                    <Button x:Name="Export" Click="ManageProfile"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Expander>
                         <Expander x:Name="WheelPanel" Foreground="{DynamicResource Ink}" Margin="0,0,0,12">
                             <StackPanel Margin="4,8">
                                 <CheckBox x:Name="WheelEnable" Foreground="{DynamicResource Ink}"/>

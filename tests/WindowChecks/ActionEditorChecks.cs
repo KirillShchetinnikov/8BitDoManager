@@ -26,6 +26,14 @@ internal static partial class Program
             await host.LoadAsync(true);
             var binding = new SoftwareAction(ActionKind.Keys, "Ctrl+V");
             var config = ActionSettings.Empty.Edit(new(13, Press.Single), binding);
+            var profiles = config.ChangeName("Games", true).Edit(new(13, Press.Single), null)
+                .Edit(new(14, Press.Single), new(ActionKind.Macro, "Profile Default\nWait 1")) with
+                { BaseProfile = "Default", Apps = [new(@"C:\Games\play.exe", "Games")] };
+            Verify(profiles.Find(new(13, Press.Single)) == binding && profiles.ForApp(@"c:\games\PLAY.exe") == "Games"
+                && profiles.ForApp("") == "Default", "profile inheritance and executable routing");
+            var renamed = (profiles with { Active = "Default" }).ChangeName("Main", false);
+            Verify(renamed.BaseProfile == "Main" && renamed.Rules.Last().Action.Steps()[0].Value == "Main",
+                "rename updates macro targets and base");
             host.ApplyActions(config, true);
             var input = host.InputSource;
             Verify(!input.Foreground && input.Accepts(usb.Path.Replace("mi_02", "mi_00")) &&

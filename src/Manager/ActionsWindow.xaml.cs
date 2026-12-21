@@ -38,6 +38,16 @@ public partial class ActionsWindow : Window
         Explanation.Text = T("Назначения работают, пока Manager открыт, даже в свёрнутом окне. Исходные F13–F22 остаются доступны Windows.",
             "Actions run while Manager is open, including when minimized. Windows still receives F13–F22.") +
             (bluetooth ? T(" По Bluetooth предполагается стандартный порядок F13–F22.", " Bluetooth assumes sequential F13–F22.") : "");
+        Manage.Header = T("Управление профилями", "Manage profiles");
+        ManageHint.Text = T("Для копии или переименования введите имя рядом с +. Привязка EXE включает автопереключение.",
+            "Enter a name next to + to copy or rename. Linking an EXE enables automatic switching.");
+        Duplicate.Content = T("Копировать", "Copy");
+        Rename.Content = T("Переименовать", "Rename");
+        BaseBox.Content = T("Базовый профиль для всех программ", "Base profile for all apps");
+        AddApp.Content = T("Добавить EXE", "Add EXE");
+        DropApp.Content = T("Отвязать", "Unlink");
+        Import.Content = T("Импорт всех", "Import all");
+        Export.Content = T("Экспорт всех", "Export all");
         WheelPanel.Header = T("Колесо громкости", "Volume wheel");
         WheelEnable.Content = T("Перехватить громкость всех устройств до выхода", "Capture volume keys on all devices until exit");
         WheelEnable.IsChecked = captureWheel;
@@ -95,15 +105,82 @@ public partial class ActionsWindow : Window
 
     private void RefreshList()
     {
-        var items = Settings.Rules.Where(r => r.Profile == Settings.Active).Select(r =>
+        BaseBox.IsChecked = Settings.BaseProfile == Settings.Active;
+        Executables.ItemsSource = Settings.Apps.Where(a => a.Profile == Settings.Active).Select(a => a.Path).ToArray();
+        Executables.SelectedIndex = 0;
+        DropApp.IsEnabled = Executables.Items.Count > 0;
+        var items = Settings.Rules.Where(r => r.Profile == Settings.Active || r.Profile == Settings.BaseProfile)
+            .OrderByDescending(r => r.Profile == Settings.Active).DistinctBy(r => r.Gesture).Select(r =>
         {
             var g = r.Gesture;
             var caption = SoftwareSession.Name(g.Key) + (g.Press == Press.Layer ? " + " + BitDo.Devices.Keys108.Name((byte)g.Other) : (g.Other == 0 ? " · " + presses[(int)g.Press] : " + " + SoftwareSession.Name(g.Other)));
-            return new Entry(caption, kinds[(int)r.Action.Kind], r);
+            return new Entry(r.Profile == Settings.Active ? caption : $"{caption} · {r.Profile}", kinds[(int)r.Action.Kind], r);
         }).ToArray();
         Rules.ItemsSource = items;
         RuleTitle.Text = T("Назначения", "Bindings") + $" · {items.Length}";
     }
+
+    private void SetBase(object sender, RoutedEventArgs e)
+    {
+        Settings = Settings with { BaseProfile = BaseBox.IsChecked == true ? Settings.Active : null };
+        RefreshList();
+        ShowAction();
+    }
+
+    private void ManageProfile(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender == Duplicate || sender == Rename)
+            {
+                Settings = Settings.ChangeName(NewName.Text.Trim(), sender == Duplicate);
+                NewName.Clear();
+            }
+            else if (sender == AddApp)
+            {
+                var dialog = new OpenFileDialog { Filter = "EXE|*.exe" };
+                if (dialog.ShowDialog(this) != true) return;
+                var edit = Settings with { Apps = [.. Settings.Apps, new(dialog.FileName, Settings.Active)] };
+                edit.Validate();
+                Settings = edit;
+            }
+            else if (sender == DropApp)
+                Settings = Settings with { Apps = Settings.Apps.Where(a => a.Path != Executables.SelectedItem as string).ToArray() };
+            else if (sender == Export)
+            {
+                var dialog = new SaveFileDialog { Filter = "JSON|*.json", FileName = "Actions.json" };
+                if (dialog.ShowDialog(this) == true) new ActionStore(dialog.FileName).Save(WithWheel());
+                return;
+            }
+            else if (sender == Import)
+            {
+                var dialog = new OpenFileDialog { Filter = "JSON|*.json" };
+                if (dialog.ShowDialog(this) != true) return;
+                var imported = new ActionStore(dialog.FileName).Load();
+                if (MessageBox.Show(this, T("Заменить все программные профили и настройки колеса? Файл может запускать команды. Используйте только доверенные файлы.",
+                    "Replace all software profiles and wheel settings? Files can run commands. Only use trusted files."),
+                    Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                Settings = imported;
+                EnabledBox.IsChecked = WheelEnable.IsChecked = false;
+                Step.SelectedIndex = imported.Wheel.Step - 1;
+                Reverse.IsChecked = imported.Wheel.Reverse;
+                for (int i = 0; i < targets.Count; i++) targets[i].SelectedIndex = (int)imported.Wheel.Targets[i];
+            }
+            updating = true;
+            Profile.ItemsSource = Settings.Profiles;
+            Profile.SelectedItem = Settings.Active;
+            updating = false;
+            RefreshList();
+            ShowAction();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+        {
+            Message.Text = T("Проверьте имя, привязку EXE или файл. ", "Check name, EXE association or file. ") + ex.Message;
+        }
+    }
+
+    private ActionSettings WithWheel() => Settings with { Wheel = new WheelOptions { Step = Step.SelectedIndex + 1,
+        Reverse = Reverse.IsChecked == true, Targets = targets.Select(b => (WheelTarget)b.SelectedIndex).ToArray() } };
 
     private void SelectProfile(object sender, SelectionChangedEventArgs e)
     {
@@ -162,7 +239,7 @@ public partial class ActionsWindow : Window
         if (g.Press == Press.Layer)
             RouteHint.Text = T("Удерживайте кнопку и нажмите клавишу. Windows также получит исходную клавишу.", "Hold the button and press the key. Windows also receives the original key.");
         var action = Settings.Find(g);
-        Remove.IsEnabled = action != null;
+        Remove.IsEnabled = Settings.Rules.Any(r => r.Profile == Settings.Active && r.Gesture == g);
         Kind.SelectedIndex = (int)(action?.Kind ?? ActionKind.Keys);
         ConfigureArgument(action?.Value);
         initial = Current();
@@ -261,8 +338,7 @@ public partial class ActionsWindow : Window
         }
         try
         {
-            Settings = Settings with { Wheel = new WheelOptions { Step = Step.SelectedIndex + 1,
-                Reverse = Reverse.IsChecked == true, Targets = targets.Select(b => (WheelTarget)b.SelectedIndex).ToArray() } };
+            Settings = WithWheel();
             store.Save(Settings);
             DialogResult = true;
         }

@@ -46,11 +46,14 @@ internal sealed class SoftwareSession
     internal SoftwareSession(Func<SoftwareAction, CancellationToken, Task>? execute = null)
     {
         detector = new(g => Lookup(g) != null, Fire);
-        runner = new(name =>
-        {
-            Settings = Settings with { Active = name };
-            ProfileChanged?.Invoke(name);
-        }, execute);
+        runner = new(Switch, execute);
+    }
+
+    internal void Switch(string name)
+    {
+        if (!Settings.Profiles.Contains(name) || Settings.Active == name) return;
+        Settings = Settings with { Active = name };
+        ProfileChanged?.Invoke(name);
     }
 
     internal void Configure(ActionSettings settings)

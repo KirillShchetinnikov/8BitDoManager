@@ -17,6 +17,7 @@ public partial class MainWindow
 
     private void SetupActions()
     {
+        SetupSwitcher();
         LayoutView.SoftwareButton.Click += (_, _) => EditActions();
         InputSource.WheelReport += report => LayoutView.ActionStatus.Text =
             $"Retro 108 · {report} · {software.Settings.Active}";
@@ -46,6 +47,8 @@ public partial class MainWindow
         actionsLoaded = true;
         actionError = null;
         runActions = enabled;
+        fallback = settings.Active;
+        if (!editingActions) RefreshSwitcher();
         UpdateLighting();
     }
 
@@ -104,6 +107,7 @@ public partial class MainWindow
     {
         if (busy || editingActions) return;
         editingActions = true;
+        ClearSwitcher();
         StopActions();
         UpdateLighting();
         try
@@ -129,6 +133,7 @@ public partial class MainWindow
         finally
         {
             editingActions = false;
+            RefreshSwitcher();
             UpdateLighting();
         }
     }
