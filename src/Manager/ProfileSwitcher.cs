@@ -50,7 +50,8 @@ public partial class MainWindow
         if (!runActions || editingActions || lifetime.IsCancellationRequested) return;
         var settings = software.Settings;
         if (settings.Apps.Length > 0) foregroundTimer.Start();
-        if (settings.Profiles.Length < 2) return;
+        bool macros = settings.Rules.Any(r => r.Action.Kind == ActionKind.Macro);
+        if (settings.Profiles.Length < 2 && !macros) return;
         var menu = new Forms.ContextMenuStrip();
         foreach (var name in settings.Profiles)
         {
@@ -58,9 +59,14 @@ public partial class MainWindow
             item.Click += (_, _) => software.Switch(name);
             menu.Items.Add(item);
         }
+        if (macros)
+        {
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add(T("Остановить действия", "Stop actions"), null, (_, _) => software.Stop());
+        }
         menu.Opening += (_, _) =>
         {
-            foreach (Forms.ToolStripMenuItem item in menu.Items)
+            foreach (var item in menu.Items.OfType<Forms.ToolStripMenuItem>().Where(i => i.Tag is string))
                 item.Checked = (string?)item.Tag == software.Settings.Active;
         };
         tray = new Forms.NotifyIcon

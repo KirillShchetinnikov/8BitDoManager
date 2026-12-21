@@ -9,20 +9,40 @@ namespace BitDo.Manager;
 
 // The dispatcher owns gesture recognition and profile changes. Run external work off it.
 internal sealed class ActionRunner(Action<string> switchProfile,
-    Func<SoftwareAction, CancellationToken, Task>? execute = null)
+    Func<SoftwareAction, CancellationToken, Task>? execute = null, Func<string>? foreground = null)
 {
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(10) };
     private readonly SemaphoreSlim gate = new(1, 1);
+
+    private static string ActiveApp()
+    {
+        VolumeWheel.GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
+        if (pid == 0) return "";
+        using var process = Process.GetProcessById((int)pid);
+        return process.ProcessName + ".exe";
+    }
 
     internal async Task RunAsync(SoftwareAction action, CancellationToken token)
     {
         await gate.WaitAsync(token);
         try
         {
-            foreach (var step in action.Steps())
+            var steps = action.Steps();
+            var app = steps.FirstOrDefault(s => s.Kind == ActionKind.IfApp)?.Value;
+            int repeat = int.Parse(steps.FirstOrDefault(s => s.Kind == ActionKind.Repeat)?.Value ?? "1");
+            var body = steps.SkipWhile(s => s.Kind is ActionKind.IfApp or ActionKind.Repeat).ToArray();
+            int processed = 0;
+            for (int i = 0; i < repeat; i++)
+            foreach (var step in body)
             {
                 token.ThrowIfCancellationRequested();
+                if (++processed % 16 == 0)
+                {
+                    await Task.Delay(1, token);
+                    token.ThrowIfCancellationRequested();
+                }
+                if (app != null && !string.Equals(app, (foreground ?? ActiveApp)(), StringComparison.OrdinalIgnoreCase)) return;
                 if (step.Kind == ActionKind.Wait) await Task.Delay(int.Parse(step.Value), token);
                 else if (step.Kind == ActionKind.Profile) switchProfile(step.Value);
                 else if (execute != null) await execute(step, token);

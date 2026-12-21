@@ -6,7 +6,7 @@ using System.Windows.Input;
 
 namespace BitDo.Manager;
 
-internal enum ActionKind { Keys, App, Open, Site, Command, Text, Window, Media, Mic, Audio, Macro, Profile, Home, Wait }
+internal enum ActionKind { Keys, App, Open, Site, Command, Text, Window, Media, Mic, Audio, Macro, Profile, Home, Wait, Repeat, IfApp }
 
 internal sealed record SoftwareAction(ActionKind Kind, string Value)
 {
@@ -51,7 +51,7 @@ internal sealed record SoftwareAction(ActionKind Kind, string Value)
     internal SoftwareAction[] Steps()
     {
         if (Kind != ActionKind.Macro) return [this];
-        return Value.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line =>
+        var steps = Value.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line =>
         {
             var fields = line.Split(' ', 2);
             if (fields.Length != 2 || !Enum.GetNames<ActionKind>().Contains(fields[0], StringComparer.OrdinalIgnoreCase) ||
@@ -59,6 +59,11 @@ internal sealed record SoftwareAction(ActionKind Kind, string Value)
                 throw new InvalidDataException("Keys Ctrl+C\nWait 200\nKeys Ctrl+V");
             return new SoftwareAction(kind, fields[1]);
         }).ToArray();
+        var body = steps.SkipWhile(s => s.Kind is ActionKind.Repeat or ActionKind.IfApp);
+        if (!body.Any() || body.Any(s => s.Kind is ActionKind.Repeat or ActionKind.IfApp) ||
+            steps.Count(s => s.Kind == ActionKind.Repeat) > 1 || steps.Count(s => s.Kind == ActionKind.IfApp) > 1)
+            throw new InvalidDataException("Repeat 3\nIfApp notepad.exe\nKeys Ctrl+C");
+        return steps;
     }
 
     internal void Validate(IReadOnlyCollection<string> profiles)
@@ -86,6 +91,15 @@ internal sealed record SoftwareAction(ActionKind Kind, string Value)
                 break;
             case ActionKind.Macro:
                 foreach (var step in Steps()) step.Validate(profiles);
+                break;
+            case ActionKind.Repeat:
+                if (!int.TryParse(Value, System.Globalization.NumberStyles.None, null, out var count) || count < 1)
+                    throw new InvalidDataException("Repeat 3");
+                break;
+            case ActionKind.IfApp:
+                if (!Value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || Value.Length <= 4 ||
+                    Value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new InvalidDataException("IfApp notepad.exe");
                 break;
             case ActionKind.Profile:
                 if (!profiles.Contains(Value)) throw new InvalidDataException("Profile");
@@ -166,7 +180,7 @@ internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] R
             var g = rule.Gesture;
             if (!Profiles.Contains(rule.Profile) || !Enum.IsDefined(g.Press) || g.Key is < 13 or > 22 ||
                 (g.Press == Press.Layer ? !LayerKeys.Contains(g.Other) : g.Press == Press.Chord ? g.Other <= g.Key || g.Other > 22 : g.Other != 0) ||
-                rule.Action == null || rule.Action.Kind == ActionKind.Wait)
+                rule.Action == null || rule.Action.Kind is ActionKind.Wait or ActionKind.Repeat or ActionKind.IfApp)
                 throw new InvalidDataException("Gesture");
             rule.Action.Validate(Profiles);
         }

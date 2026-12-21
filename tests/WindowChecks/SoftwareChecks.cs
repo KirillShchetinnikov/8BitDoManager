@@ -42,6 +42,9 @@ internal static partial class Program
                 "load, edit and remove software rules");
             foreach (var invalid in new SoftwareAction[]
             {
+                new(ActionKind.Macro, "Repeat 0\nKeys A"), new(ActionKind.Macro, "Repeat 2"),
+                new(ActionKind.Macro, "Text A\nIfApp a.exe"), new(ActionKind.Macro, "IfApp x\nText B"),
+                new(ActionKind.Repeat, "3"), new(ActionKind.IfApp, "test.exe"),
                 new(ActionKind.Keys, "Ctrl+bad"), new(ActionKind.Home, "../test {}"), new(ActionKind.Site, "file:///test"),
                 new(ActionKind.Profile, "unknown"), new(ActionKind.Macro, "Text A\nWait -1"), new(ActionKind.Macro, "Macro Text test")
             })
@@ -60,6 +63,27 @@ internal static partial class Program
                 SoftwareSession.Routes(null, true).Count == 10 && SoftwareSession.Routes(null, false).Count == 0,
                 "actual function code, ambiguous mapping and BLE convention");
             List<SoftwareAction> executed = [];
+            var guarded = new ActionRunner(_ => { }, (step, _) => { executed.Add(step); return Task.CompletedTask; },
+                () => executed.Count < 3 ? "TEST.exe" : "other.exe");
+            var loop = new SoftwareAction(ActionKind.Macro, "Repeat 3\nIfApp test.exe\nText A\nText B");
+            loop.Validate(loaded.Profiles);
+            await guarded.RunAsync(loop, default);
+            Verify(executed.Select(s => s.Value).SequenceEqual(["A", "B", "A"]), "check foreground before each repeated step");
+            executed.Clear();
+            using var stop = new CancellationTokenSource();
+            var repeated = new ActionRunner(_ => { }, (step, _) =>
+            {
+                executed.Add(step);
+                if (executed.Count == 2) stop.Cancel();
+                return Task.CompletedTask;
+            });
+            try
+            {
+                await repeated.RunAsync(new(ActionKind.Macro, "Repeat 4\nText go"), stop.Token);
+                throw new Exception("Repeat ignored cancellation");
+            }
+            catch (OperationCanceledException) { Verify(executed.Count == 2, "cancel repeated macro"); }
+            executed.Clear();
             var runtime = new SoftwareSession((step, _) => { executed.Add(step); return Task.CompletedTask; });
             runtime.Configure(loaded);
             runtime.Input(14, true, 0);
