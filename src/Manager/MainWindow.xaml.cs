@@ -12,7 +12,7 @@ public partial class MainWindow : Window
 {
     private Preferences settings;
     private readonly Action<Preferences> save;
-    private readonly KeyLighting lighting;
+    internal KeyLighting InputSource { get; }
     private readonly Func<IReadOnlyList<HidDevice>> discover;
     private readonly Func<HidDevice, CancellationToken, Task<KeyboardState>> read;
     private readonly Func<HidDevice, CancellationToken, Task<BluetoothInfo>> readBluetooth;
@@ -45,12 +45,15 @@ public partial class MainWindow : Window
     internal MainWindow(Preferences preferences, Func<IReadOnlyList<HidDevice>> discover,
         Func<HidDevice, CancellationToken, Task<KeyboardState>> read, BackupHistory? history = null,
         Action<Preferences>? save = null, Func<HidDevice, CancellationToken, Task<BluetoothInfo>>? readBluetooth = null,
-        LocalProfiles? profiles = null)
+        LocalProfiles? profiles = null, SoftwareSession? actions = null)
     {
         this.discover = discover;
         this.read = read;
         this.readBluetooth = readBluetooth ?? BluetoothReader.ReadAsync;
         this.history = history;
+        software = actions ?? new();
+        actionStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "8BitDoManager", "Actions.json"));
         usb = history == null ? null : new UsbSettings(history);
         this.profiles = profiles;
         this.save = save ?? (value => value.Save());
@@ -58,7 +61,8 @@ public partial class MainWindow : Window
         ui = new Presentation(settings.English);
         InitializeComponent();
         Keyboard.Source = KeyboardPreview.Image;
-        lighting = new KeyLighting(LayoutView);
+        InputSource = new KeyLighting(LayoutView);
+        SetupActions();
         Backups.CreateButton.Click += async (_, _) => await LoadAsync(true, manual: true);
         LayoutView.Changed += RenderDraft;
         LayoutView.SaveKey.Click += async (_, _) => await ChangeUsbAsync(0);
@@ -81,9 +85,9 @@ public partial class MainWindow : Window
         LocationChanged += (_, _) => FitFrame();
         SizeChanged += (_, _) => FitFrame();
         Activated += (_, _) => UpdateLighting();
-        Deactivated += (_, _) => lighting.Disable();
+        Deactivated += (_, _) => UpdateLighting();
         Loaded += async (_, _) => await LoadAsync(true);
-        Closed += (_, _) => { debounce.Stop(); lifetime.Cancel(); lighting.Disable(); };
+        Closed += (_, _) => { debounce.Stop(); lifetime.Cancel(); StopActions(); InputSource.Disable(); };
         debounce.Tick += async (_, _) => { debounce.Stop(); await LoadAsync(false); };
         InputBindings.Add(new KeyBinding(NavigationCommands.Refresh, Key.F5, ModifierKeys.None));
         CommandBindings.Add(new CommandBinding(NavigationCommands.Refresh, Refresh));
@@ -95,10 +99,15 @@ public partial class MainWindow : Window
 
     private void UpdateLighting()
     {
-        bool active = IsActive && LayoutView.Visibility == Visibility.Visible && !busy &&
-            (bluetooth != null || (state != null && !MultipleKeyboards));
-        if (!active) lighting.Disable();
-        bool available = active && device != null && lighting.Enable(new WindowInteropHelper(this).Handle, device);
+        bool ready = !busy && !MultipleKeyboards && !lifetime.IsCancellationRequested && device != null &&
+            (bluetooth != null || state != null);
+        bool active = ready && IsActive && LayoutView.Visibility == Visibility.Visible;
+        bool background = ready && runActions && !editingActions;
+        InputSource.Foreground = active;
+        if (!active) LayoutView.ReleaseKeys();
+        if (!active && !background) InputSource.Disable();
+        bool available = (active || background) && InputSource.Enable(new WindowInteropHelper(this).Handle, device!, background);
+        UpdateActions(background && available);
         LayoutView.PressedLabel.Opacity = available ? 1 : .65;
         LayoutView.PressedLabel.ToolTip = available
             ? T("Нажатия Retro 108 в активном окне", "Retro 108 keys in the active window")
@@ -107,10 +116,11 @@ public partial class MainWindow : Window
 
     private nint OnWindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
-        if (message == 0x00FF && wParam == 0 && IsActive) lighting.Receive(lParam); // WM_INPUT, RIM_INPUT
+        if (message == 0x00FF) InputSource.Receive(lParam); // WM_INPUT, foreground or explicit background registration
         // WM_DEVICECHANGE, DBT_DEVNODES_CHANGED. Coalesce multiple notifications from composite devices.
         if (message == 0x0219 && wParam == 7)
         {
+            if (runActions) { StopActions(); InputSource.Disable(); }
             debounce.Stop();
             debounce.Start();
         }
@@ -142,7 +152,7 @@ public partial class MainWindow : Window
                 found = await Task.Run(discover, token);
                 token.ThrowIfCancellationRequested();
             }
-            if (!force && problem == null && devices.SequenceEqual(found)) return;
+            if (!force && problem == null && devices.SequenceEqual(found)) { UpdateLighting(); return; }
             if (!force) BeginReading();
             var next = found.FirstOrDefault();
             KeyboardState? nextState = null;

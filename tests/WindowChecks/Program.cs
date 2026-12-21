@@ -37,6 +37,7 @@ internal static partial class Program
                 {
                     PressChecks();
                     await SoftwareChecks();
+                    await ActionEditorChecks(args is ["--keyboard-preview", var shots] ? shots : null);
                     LayoutChecks();
                     await KeyboardAsync(args is ["--keyboard-preview", var output] ? output : null);
                     await OfflineAsync();

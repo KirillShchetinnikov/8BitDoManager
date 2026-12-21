@@ -1,0 +1,246 @@
+using Microsoft.Win32;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace BitDo.Manager;
+
+public partial class ActionsWindow : Window
+{
+    private readonly Presentation ui;
+    private readonly Dictionary<int, int> routes;
+    private readonly ActionStore store;
+    private bool updating = true;
+    private SoftwareAction? initial;
+    private readonly string[] presses, kinds;
+    internal ActionSettings Settings { get; private set; }
+    internal bool Run => EnabledBox.IsChecked == true;
+    private string T(string ru, string en) => ui.T(ru, en);
+    private sealed record Entry(string Label, string Detail, Rule Rule);
+
+    internal ActionsWindow(MainWindow owner, Presentation ui, ActionSettings settings, ActionStore store,
+        Dictionary<int, int> routes, int selected, bool enabled, bool bluetooth)
+    {
+        this.ui = ui;
+        this.store = store;
+        this.routes = routes;
+        Settings = settings;
+        InitializeComponent();
+        if (owner.IsLoaded) Owner = owner;
+        foreach (var key in new[] { "Page", "Card", "Ink", "Tint", "Line", "Accent", "OnAccent", "Muted", "Panel", "Hint" })
+            Resources[key] = owner.FindResource(key);
+        Resources[typeof(Button)] = owner.FindResource(typeof(Button));
+        Title = Heading.Text = T("Программные действия", "Software actions");
+        EnabledBox.Content = T("Включить до выхода", "Enable until exit");
+        EnabledBox.IsChecked = enabled;
+        Explanation.Text = T("Назначения работают, пока Manager открыт, даже в свёрнутом окне. Исходные F13–F22 остаются доступны Windows.",
+            "Actions run while Manager is open, including when minimized. Windows still receives F13–F22.") +
+            (bluetooth ? T(" По Bluetooth предполагается стандартный порядок F13–F22.", " Bluetooth assumes sequential F13–F22.") : "");
+        ProfileTitle.Text = T("Программный профиль", "Software profile");
+        Create.ToolTip = NewName.ToolTip = T("Имя нового профиля", "New profile name");
+        RuleTitle.Text = T("Назначения", "Bindings");
+        KeyTitle.Text = T("Кнопка и способ нажатия", "Button and gesture");
+        ActionTitle.Text = T("Действие", "Action");
+        Assign.Content = T("Назначить", "Assign");
+        Remove.Content = T("Удалить", "Remove");
+        Dismiss.Content = T("Отмена", "Cancel");
+        Confirm.Content = T("Сохранить и закрыть", "Save and close");
+        Browse.ToolTip = T("Выбрать файл", "Select file");
+        Folder.ToolTip = T("Выбрать папку", "Select folder");
+        presses = T("Одиночное|Двойное|Длительное|Удержание|Отпускание|Вместе",
+            "Single|Double|Long press|Hold|Release|Chord").Split('|');
+        kinds = T("Клавиши|Приложение|Файл или папка|Сайт|Команда Windows|Вставка текста|Окно|Воспроизведение|Микрофон|Аудиоустройства|Макрос|Переключить профиль|Home Assistant",
+            "Keystroke|Application|File or folder|Website|Windows command|Insert text|Window|Playback|Microphone|Audio devices|Macro|Switch profile|Home Assistant").Split('|');
+        SourceButton.ItemsSource = Enumerable.Range(13, 10).Select(Label).ToArray();
+        Partner.ItemsSource = SourceButton.ItemsSource;
+        Mode.ItemsSource = presses;
+        Kind.ItemsSource = kinds;
+        SourceButton.SelectedIndex = selected is >= 13 and <= 22 ? selected - 13 : 0;
+        Mode.SelectedIndex = 0;
+        Partner.SelectedIndex = SourceButton.SelectedIndex == 0 ? 1 : 0;
+        Profile.ItemsSource = settings.Profiles;
+        Profile.SelectedItem = settings.Active;
+        updating = false;
+        RefreshList();
+        ShowAction();
+    }
+
+    private string Label(int slot) => SoftwareSession.Name(slot) +
+        (routes.FirstOrDefault(x => x.Value == slot).Key is >= 13 and var code ? $" · F{code}" : " · —");
+    private ButtonGesture Selection => Mode.SelectedIndex == (int)Press.Chord
+        ? ButtonGesture.Pair(SourceButton.SelectedIndex + 13, Partner.SelectedIndex + 13)
+        : new(SourceButton.SelectedIndex + 13, (Press)Mode.SelectedIndex);
+
+    private void RefreshList()
+    {
+        var items = Settings.Rules.Where(r => r.Profile == Settings.Active).Select(r =>
+        {
+            var g = r.Gesture;
+            var caption = SoftwareSession.Name(g.Key) + (g.Other == 0 ? " · " + presses[(int)g.Press] : " + " + SoftwareSession.Name(g.Other));
+            return new Entry(caption, kinds[(int)r.Action.Kind], r);
+        }).ToArray();
+        Rules.ItemsSource = items;
+        RuleTitle.Text = T("Назначения", "Bindings") + $" · {items.Length}";
+    }
+
+    private void SelectProfile(object sender, SelectionChangedEventArgs e)
+    {
+        if (updating || Profile.SelectedItem is not string name) return;
+        Settings = Settings with { Active = name };
+        RefreshList();
+        ShowAction();
+    }
+
+    private void CreateProfile(object sender, RoutedEventArgs e)
+    {
+        string name = NewName.Text.Trim();
+        if (name.Length == 0 || Settings.Profiles.Contains(name, StringComparer.OrdinalIgnoreCase))
+        {
+            Message.Text = T("Введите новое имя.", "Enter a new name.");
+            return;
+        }
+        Settings = Settings with { Profiles = [.. Settings.Profiles, name] };
+        Profile.ItemsSource = Settings.Profiles;
+        Profile.SelectedItem = name;
+        NewName.Clear();
+    }
+
+    private void SelectRule(object sender, SelectionChangedEventArgs e)
+    {
+        if (Rules.SelectedItem is not Entry item) return;
+        updating = true;
+        var g = item.Rule.Gesture;
+        SourceButton.SelectedIndex = g.Key - 13;
+        Mode.SelectedIndex = (int)g.Press;
+        if (g.Other != 0) Partner.SelectedIndex = g.Other - 13;
+        updating = false;
+        ShowAction();
+    }
+
+    private void SelectGesture(object sender, SelectionChangedEventArgs e)
+    {
+        if (updating) return;
+        Rules.SelectedIndex = -1;
+        ShowAction();
+    }
+
+    private void ShowAction()
+    {
+        updating = true;
+        Message.Text = "";
+        var g = Selection;
+        Partner.Visibility = g.Other == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var missing = new[] { g.Key, g.Other }.Where(s => s != 0 && !routes.ContainsValue(s));
+        RouteHint.Text = missing.Any()
+            ? T("Сначала назначьте свободный код F13–F22 в клавиатуре и включите ♥. Рекомендуется ", "Map an unused F13–F22 code on the keyboard and enable ♥. Suggested ") +
+                string.Join(", ", missing.Select(s => $"{SoftwareSession.Name(s)} → F{s}"))
+            : T("Двойное до 300 мс · удержание 350 мс · длительное 700 мс", "Double 300 ms · hold 350 ms · long press 700 ms");
+        var action = Settings.Find(g);
+        Remove.IsEnabled = action != null;
+        Kind.SelectedIndex = (int)(action?.Kind ?? ActionKind.Keys);
+        ConfigureArgument(action?.Value);
+        initial = Current();
+        updating = false;
+    }
+
+    private void SelectKind(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating) ConfigureArgument(null);
+    }
+
+    private string[] Values => Kind.SelectedIndex == (int)ActionKind.Profile
+        ? Settings.Profiles : SoftwareAction.Options((ActionKind)Kind.SelectedIndex);
+
+    private void ConfigureArgument(string? value)
+    {
+        var kind = (ActionKind)Kind.SelectedIndex;
+        var values = Values;
+        Option.Visibility = values.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        InputPanel.Visibility = values.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+        Browse.Visibility = kind is ActionKind.Open or ActionKind.App ? Visibility.Visible : Visibility.Collapsed;
+        Folder.Visibility = kind == ActionKind.Open ? Visibility.Visible : Visibility.Collapsed;
+        Argument.AcceptsReturn = kind is ActionKind.Macro or ActionKind.Text;
+        Argument.MinHeight = Argument.AcceptsReturn ? 86 : 36;
+        Argument.Text = value ?? "";
+        Option.ItemsSource = kind switch
+        {
+            ActionKind.Window => T("Свернуть|Развернуть|Восстановить|Слева|Справа|Закрыть", "Minimize|Maximize|Restore|Snap left|Snap right|Close").Split('|'),
+            ActionKind.Media => T("Пауза / запуск|Далее|Назад|Стоп|Выключить звук|Громче|Тише", "Play / pause|Next|Previous|Stop|Mute|Volume up|Volume down").Split('|'),
+            ActionKind.Mic => T("Переключить|Отключить|Включить", "Toggle|Mute|Unmute").Split('|'),
+            ActionKind.Audio => T("Следующий выход|Предыдущий выход|Следующий вход|Предыдущий вход", "Next output|Previous output|Next input|Previous input").Split('|'),
+            _ => values
+        };
+        Option.SelectedIndex = Math.Max(0, Array.IndexOf(values, value));
+        Example.Text = kind switch
+        {
+            ActionKind.Keys => "Ctrl+Shift+A · Win+E · Alt+Tab · Space",
+            ActionKind.App => @"C:\Program Files\…\App.exe",
+            ActionKind.Open => T("Полный путь к файлу или папке", "Full file or folder path"),
+            ActionKind.Site => "https://example.org",
+            ActionKind.Command => T("Выполняется через cmd.exe с вашими правами. Используйте только доверенные команды.", "Runs via cmd.exe as you. Use trusted commands only."),
+            ActionKind.Text => T("Текст хранится в JSON. Не вводите пароли.", "Text is stored in JSON. Do not enter passwords."),
+            ActionKind.Profile => T("Смена программного профиля без записи в клавиатуру.", "Switches the software profile without changing the keyboard."),
+            ActionKind.Macro => T("Одна команда на строку. Пример", "One step per line. Example") + "\nKeys Ctrl+C\nWait 200\nKeys Ctrl+V",
+            ActionKind.Home => "HASS_URL + HASS_TOKEN\nlight.toggle {\"entity_id\":\"light.desk\"}",
+            _ => ""
+        };
+    }
+
+    private void ChoosePath(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFileDialog { Filter = Kind.SelectedIndex == (int)ActionKind.App ? "EXE|*.exe" : "*|*.*" };
+        if (picker.ShowDialog(this) == true) Argument.Text = picker.FileName;
+    }
+
+    private void ChooseFolder(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFolderDialog();
+        if (picker.ShowDialog(this) == true) Argument.Text = picker.FolderName;
+    }
+
+    private SoftwareAction Current() => new((ActionKind)Kind.SelectedIndex,
+        Values.Length == 0 ? Argument.Text : Values[Option.SelectedIndex]);
+
+    private void AssignRule(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var edit = Settings.Edit(Selection, Current());
+            edit.Validate();
+            Settings = edit;
+            initial = Current();
+            RefreshList();
+            Remove.IsEnabled = true;
+            Message.Text = T("Добавлено. Сохраните изменения.", "Added. Save your changes.");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or ArgumentException)
+        {
+            Message.Text = T("Проверьте параметры. ", "Check parameters. ") + ex.Message;
+        }
+    }
+
+    private void RemoveRule(object sender, RoutedEventArgs e)
+    {
+        Settings = Settings.Edit(Selection, null);
+        RefreshList();
+        ShowAction();
+    }
+
+    private void Save(object sender, RoutedEventArgs e)
+    {
+        if (initial != Current())
+        {
+            AssignRule(sender, e);
+            if (initial != Current()) return;
+        }
+        try
+        {
+            store.Save(Settings);
+            DialogResult = true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Message.Text = T("Не удалось сохранить назначения.", "Could not save bindings.");
+        }
+    }
+}

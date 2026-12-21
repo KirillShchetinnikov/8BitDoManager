@@ -1,0 +1,105 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace BitDo.Manager;
+
+public partial class MainWindow
+{
+    private readonly DispatcherTimer gestureClock = new() { Interval = TimeSpan.FromMilliseconds(20) };
+    private readonly SoftwareSession software;
+    private readonly ActionStore actionStore;
+    private Dictionary<int, int> routes = [];
+    private bool runActions, editingActions, actionsLoaded;
+    private string? actionError;
+
+    private void SetupActions()
+    {
+        LayoutView.SoftwareButton.Click += (_, _) => EditActions();
+        InputSource.FunctionKey += (function, down) =>
+        {
+            if (!routes.TryGetValue(function, out int slot)) return;
+            software.Input(slot, down, Environment.TickCount64);
+            if (software.Pending) gestureClock.Start();
+        };
+        gestureClock.Tick += (_, _) =>
+        {
+            software.Tick(Environment.TickCount64);
+            if (!software.Pending) gestureClock.Stop();
+        };
+        software.ProfileChanged += _ => ShowStatus();
+        software.Finished += error =>
+        {
+            actionError = error == null ? null : error.GetType().Name + " · " + error.Message;
+            ShowStatus();
+        };
+    }
+
+    internal void ApplyActions(ActionSettings settings, bool enabled)
+    {
+        software.Configure(settings);
+        actionsLoaded = true;
+        actionError = null;
+        runActions = enabled;
+        UpdateLighting();
+    }
+
+    private void ShowStatus()
+    {
+        var view = LayoutView;
+        view.SoftwareButton.Content = runActions ? T("● Действия", "● Actions") : T("Действия", "Actions");
+        view.SoftwareButton.ToolTip = T("Программные действия дополнительных кнопок", "Software actions for extra buttons");
+        view.ActionStatus.Visibility = runActions ? Visibility.Visible : Visibility.Collapsed;
+        view.ActionStatus.Text = actionError != null ? T("Ошибка действия · ", "Action failed · ") + actionError :
+            routes.Count == 0 ? T("Действия ожидают одну Retro 108 с назначениями F13–F22.", "Waiting for one Retro 108 with F13–F22 mappings.") :
+            T("Программный профиль · ", "Software profile · ") + software.Settings.Active + "    " +
+            string.Join("   ", routes.Select(kv => $"{SoftwareSession.Name(kv.Value)} · F{kv.Key}"));
+    }
+
+    private void StopActions()
+    {
+        gestureClock.Stop();
+        routes.Clear();
+        software.Stop();
+    }
+
+    private void UpdateActions(bool ready)
+    {
+        if (ready) routes = SoftwareSession.Routes(state, bluetooth != null);
+        else if (routes.Count > 0 || software.Pending) StopActions();
+        LayoutView.SoftwareButton.IsEnabled = !busy && !editingActions;
+        ShowStatus();
+    }
+
+    private void EditActions()
+    {
+        if (busy || editingActions) return;
+        editingActions = true;
+        StopActions();
+        UpdateLighting();
+        try
+        {
+            if (!actionsLoaded)
+            {
+                software.Configure(actionStore.Load());
+                actionsLoaded = true;
+            }
+            int selected = Enumerable.Range(13, 10).FirstOrDefault(i =>
+                BitDo.Devices.Keys108.Buttons[i - 13] == LayoutView.Selected);
+            var editor = new ActionsWindow(this, ui, software.Settings, actionStore,
+                SoftwareSession.Routes(state, bluetooth != null), selected, runActions, bluetooth != null);
+            if (editor.ShowDialog() != true) return;
+            ApplyActions(editor.Settings, editor.Run);
+        }
+        catch (Exception ex) when (StorageError(ex) || ex is System.Text.Json.JsonException or ArgumentException)
+        {
+            MessageBox.Show(this, T("Ошибка файла назначений. ", "Cannot read action settings. ") + ex.Message,
+                "8BitDo Manager", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            editingActions = false;
+            UpdateLighting();
+        }
+    }
+}

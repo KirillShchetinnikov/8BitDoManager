@@ -107,7 +107,7 @@ internal static partial class Program
         finally { temp.Delete(recursive: true); }
     }
 
-    private static async Task RenderWindowAsync(MainWindow window, string folder, string mode, int width, int height)
+    private static async Task RenderWindowAsync(Window window, string folder, string mode, int width, int height)
     {
         var view = (FrameworkElement)window.Content;
         view.Measure(new Size(width, height));

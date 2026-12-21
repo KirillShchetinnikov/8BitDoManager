@@ -53,11 +53,13 @@ internal sealed class KeyLighting(KeyboardView? view)
             var path = new StringBuilder(512);
             uint length = (uint)path.Capacity;
             if (GetRawInputDeviceInfoW(packet.Info.Device, name, path, ref length) == uint.MaxValue ||
-                !keyboard.MatchesKeyboard(path.ToString())) return;
+                !Accepts(path.ToString())) return;
             source = packet.Info.Device;
         }
         Dispatch(packet.Scan, packet.Flags, packet.VirtualKey);
     }
+
+    internal bool Accepts(string path) => keyboard?.MatchesKeyboard(path) == true;
 
     internal void Dispatch(ushort scan, ushort flags, ushort virtualKey)
     {

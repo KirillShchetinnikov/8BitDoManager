@@ -46,7 +46,7 @@ public partial class KeyboardView : UserControl
         Legends.Checked += (_, _) => Render();
         SizeChanged += (_, _) =>
         {
-            Legend.Visibility = ActualWidth >= 805 ? Visibility.Visible : Visibility.Collapsed;
+            Legend.Visibility = ActualWidth >= 950 ? Visibility.Visible : Visibility.Collapsed;
             ChoiceIcon.Visibility = ActualWidth >= 895 ? Visibility.Visible : Visibility.Collapsed;
             bool tight = ActualHeight < 700;
             Header.Margin = new Thickness(0, 0, 0, tight ? 7 : 17);

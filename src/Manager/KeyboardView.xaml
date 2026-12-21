@@ -29,6 +29,8 @@
                     <RadioButton x:Name="Actions" Style="{StaticResource Mode}"/>
                 </StackPanel>
             </Border>
+            <Button x:Name="SoftwareButton" DockPanel.Dock="Right" Margin="0,0,9,0" Padding="12,0"
+                    Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"/>
             <TextBlock Text="Retro 108" FontSize="30" FontWeight="Bold" Margin="0,0,14,0"/>
             <Ellipse x:Name="Signal" Fill="{DynamicResource Online}" Width="9" Height="9" Margin="0,0,7,0"/>
             <TextBlock x:Name="Connection" FontWeight="SemiBold" MaxWidth="128" TextWrapping="Wrap"/>
@@ -41,6 +43,7 @@
                 <TextBlock x:Name="EditedLabel" Style="{DynamicResource Hint}" Margin="6,0,0,0"/>
             </StackPanel>
         </DockPanel>
+        <TextBlock x:Name="ActionStatus" Style="{DynamicResource Hint}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,8"/>
         <Viewbox Stretch="Uniform" UseLayoutRounding="False">
             <Canvas x:Name="Board" Width="1182" Height="406"/>
         </Viewbox>

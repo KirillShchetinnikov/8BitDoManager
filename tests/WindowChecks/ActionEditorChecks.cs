@@ -1,0 +1,99 @@
+using BitDo.Devices;
+using BitDo.Manager;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+
+internal static partial class Program
+{
+    private static async Task ActionEditorChecks(string? shots)
+    {
+        static void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var temp = Directory.CreateTempSubdirectory("8bd-editor-");
+        try
+        {
+            var usb = new HidDevice(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
+            HidDevice[] connected = [usb];
+            List<SoftwareAction> calls = [];
+            var runtime = new SoftwareSession((step, _) => { calls.Add(step); return Task.CompletedTask; });
+            var host = new MainWindow(new(), () => connected, (_, _) => Task.FromResult(Sample(true, 0x6900)), actions: runtime);
+            new WindowInteropHelper(host).EnsureHandle();
+            await host.LoadAsync(true);
+            var binding = new SoftwareAction(ActionKind.Keys, "Ctrl+V");
+            var config = ActionSettings.Empty.Edit(new(13, Press.Single), binding);
+            host.ApplyActions(config, true);
+            var input = host.InputSource;
+            Verify(!input.Foreground && input.Accepts(usb.Path.Replace("mi_02", "mi_00")) &&
+                !input.Accepts(usb.Path.Replace("2dc8", "0001")), "background registration filters unrelated keyboards");
+            void Tap()
+            {
+                input.Dispatch(0, 0, 0x7D);
+                input.Dispatch(0, 1, 0x7D);
+            }
+            Tap();
+            Verify(calls.SequenceEqual([binding]), "inactive window routes F14 to actual Super A mapping");
+            if (shots != null) await RenderWindowAsync(host, shots, "software-running", 1100, 750);
+            connected = [usb, usb with { Path = usb.Path + "2" }];
+            await host.LoadAsync(true);
+            Tap();
+            Verify(!input.Accepts(usb.Path) && calls.Count == 1, "two identical devices suspend actions");
+            connected = [usb];
+            await host.LoadAsync(true);
+            input.Dispatch(0, 0, 0x7D);
+            connected = [];
+            await host.LoadAsync(true);
+            connected = [usb];
+            await host.LoadAsync(true);
+            input.Dispatch(0, 1, 0x7D);
+            Verify(!runtime.Pending && calls.Count == 1, "unplug cancels pending gestures");
+            Tap();
+            host.ApplyActions(config, false);
+            Tap();
+            Verify(calls.Count == 2 && !input.Accepts(usb.Path), "reconnect resumes and disable unregisters");
+            host.Close();
+            foreach (bool english in new[] { false, true })
+            {
+                var store = new ActionStore(Path.Combine(temp.FullName, $"{english}.json"));
+                var owner = new MainWindow(new Preferences(english, english), () => [], (_, _) => throw new Exception());
+                var editor = new ActionsWindow(owner, new Presentation(english), store.Load(), store,
+                    new Dictionary<int, int> { [13] = 13, [14] = 14 }, 14, false, false);
+                Verify(editor.SourceButton.SelectedIndex == 1 && editor.Kind.Items.Count == 13 &&
+                    editor.Mode.Items.Count == 6 && !editor.Run, "software editor starts on selected key with actions off");
+                editor.NewName.Text = "Work";
+                Click(editor.Create);
+                editor.Mode.SelectedIndex = (int)Press.Chord;
+                editor.Partner.SelectedIndex = 0;
+                editor.Kind.SelectedIndex = (int)ActionKind.Media;
+                editor.Option.SelectedIndex = 1;
+                Click(editor.Assign);
+                Verify(editor.Settings.Active == "Work" && editor.Settings.Find(ButtonGesture.Pair(13, 14)) ==
+                    new SoftwareAction(ActionKind.Media, "Next"), "profile and chord created in editor");
+                editor.Mode.SelectedIndex = (int)Press.Single;
+                editor.Kind.SelectedIndex = (int)ActionKind.Macro;
+                editor.Argument.Text = "Keys Ctrl+C\nWait 200\nKeys Ctrl+V";
+                Click(editor.Assign);
+                editor.EnabledBox.IsChecked = true;
+                Verify(editor.Settings.Rules.Length == 2 && editor.Run && store.Load().Rules.Length == 0,
+                    "software edits staged until save");
+                if (shots != null)
+                    await RenderWindowAsync(editor, shots, english ? "actions-en" : "actions-ru", english ? 710 : 840, english ? 460 : 610);
+                editor.Rules.SelectedIndex = 0;
+                Click(editor.Remove);
+                Verify(editor.Settings.Rules.Length == 1 && editor.Settings.Find(ButtonGesture.Pair(13, 14)) == null,
+                    "remove the selected chord");
+                editor.SourceButton.SelectedIndex = 9;
+                editor.Mode.SelectedIndex = (int)Press.Long;
+                editor.Kind.SelectedIndex = (int)ActionKind.Profile;
+                editor.Option.SelectedIndex = 0;
+                editor.Opacity = 0;
+                editor.ShowInTaskbar = false;
+                editor.ContentRendered += (_, _) => { Click(editor.Confirm); if (editor.IsVisible) editor.Close(); };
+                Verify(editor.ShowDialog() == true && store.Load().Find(new(22, Press.Long)) ==
+                    new SoftwareAction(ActionKind.Profile, "Default"), "save last edit, including K8, without USB");
+                owner.Close();
+            }
+        }
+        finally { temp.Delete(true); }
+    }
+}
