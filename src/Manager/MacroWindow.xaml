@@ -1,0 +1,63 @@
+<Window x:Class="BitDo.Manager.MacroWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="740" Height="600" MinWidth="660" MinHeight="540" WindowStartupLocation="CenterOwner"
+    FontSize="15" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}">
+    <Border Padding="20" Background="{DynamicResource Page}">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="23"/>
+            <TextBlock x:Name="HintText" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+            <DockPanel>
+                <TextBlock x:Name="TimesLabel" VerticalAlignment="Center"/>
+                <TextBox x:Name="Times" Text="1" Width="70" Margin="8,0,18,0"/>
+                <TextBlock x:Name="AppLabel" VerticalAlignment="Center"/>
+                <TextBox x:Name="AppName" Margin="8,0,0,0"/>
+            </DockPanel>
+            <DockPanel Margin="0,12">
+                <Button x:Name="Record" Click="ToggleRecord" Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"/>
+                <CheckBox x:Name="Timing" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" IsChecked="True" Margin="12,0"/>
+                <TextBlock x:Name="Count" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </DockPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+            <DockPanel Margin="0,12,0,6">
+                <ComboBox x:Name="Kind" Width="136" SelectionChanged="ChangeKind"/>
+                <Button x:Name="Replace" DockPanel.Dock="Right" Margin="6,0,0,0" Click="Edit"/>
+                <Button x:Name="Add" DockPanel.Dock="Right" Click="Edit"/>
+                <Grid Margin="6,0">
+                    <TextBox x:Name="Value"/>
+                    <ComboBox x:Name="Options"/>
+                </Grid>
+            </DockPanel>
+            <TextBlock x:Name="Status" Style="{DynamicResource Hint}" TextWrapping="Wrap" MinHeight="48" MaxHeight="64"/>
+            <DockPanel Margin="0,6,0,0">
+                <Button x:Name="Apply" DockPanel.Dock="Right" Click="Accept" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+                <Button x:Name="Cancel" DockPanel.Dock="Right" IsCancel="True" Margin="0,0,6,0"/>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="LoadDraft" Click="LoadFile"/>
+                    <Button x:Name="SaveDraft" Click="SaveFile" Margin="6,0,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </StackPanel>
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                <Button x:Name="Up" Content="↑" Click="Move"/>
+                <Button x:Name="Down" Content="↓" Click="Move" Margin="0,6"/>
+                <Button x:Name="Delete" Content="×" Click="Move"/>
+            </StackPanel>
+            <ListBox x:Name="Rows" Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"
+                     BorderBrush="{DynamicResource Line}" SelectionChanged="SelectStep" IsTextSearchEnabled="False">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="8,5">
+                            <TextBlock Text="{Binding Kind}" Width="90" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Value}" FontFamily="Consolas"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </DockPanel>
+    </Border>
+</Window>

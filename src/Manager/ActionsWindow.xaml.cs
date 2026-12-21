@@ -262,6 +262,8 @@ public partial class ActionsWindow : Window
         InputPanel.Visibility = values.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
         Browse.Visibility = kind is ActionKind.Open or ActionKind.App ? Visibility.Visible : Visibility.Collapsed;
         Folder.Visibility = kind == ActionKind.Open ? Visibility.Visible : Visibility.Collapsed;
+        EditMacro.Visibility = kind == ActionKind.Macro ? Visibility.Visible : Visibility.Collapsed;
+        EditMacro.Content = T("Редактор макросов…", "Macro editor…");
         Argument.AcceptsReturn = kind is ActionKind.Macro or ActionKind.Text;
         Argument.MinHeight = Argument.AcceptsReturn ? 86 : 36;
         Argument.Text = value ?? "";
@@ -299,6 +301,16 @@ public partial class ActionsWindow : Window
     {
         var picker = new OpenFolderDialog();
         if (picker.ShowDialog(this) == true) Argument.Text = picker.FolderName;
+    }
+
+    private void OpenMacro(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var editor = new MacroWindow(this, ui, Settings.Profiles, Argument.Text);
+            if (editor.ShowDialog() == true) Argument.Text = editor.Result;
+        }
+        catch (InvalidDataException ex) { Message.Text = ex.Message; }
     }
 
     private SoftwareAction Current() => new((ActionKind)Kind.SelectedIndex,

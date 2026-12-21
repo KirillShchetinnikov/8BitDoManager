@@ -108,6 +108,7 @@
                             <Button x:Name="Browse" DockPanel.Dock="Right" Content="…" Height="36" VerticalAlignment="Top" Click="ChoosePath"/>
                             <TextBox x:Name="Argument" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="36" MaxHeight="160"/>
                         </DockPanel>
+                        <Button x:Name="EditMacro" Click="OpenMacro" Margin="0,8,0,0" Visibility="Collapsed"/>
                         <TextBlock x:Name="Example" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,8,0,12"/>
                         <WrapPanel>
                             <Button x:Name="Assign" Click="AssignRule" Margin="0,0,6,4" Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"/>

@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 
 internal static partial class Program
 {
@@ -110,7 +111,35 @@ internal static partial class Program
                     new SoftwareAction(ActionKind.Media, "Next"), "profile and chord created in editor");
                 editor.Mode.SelectedIndex = (int)Press.Single;
                 editor.Kind.SelectedIndex = (int)ActionKind.Macro;
-                editor.Argument.Text = "Keys Ctrl+C\nWait 200\nKeys Ctrl+V";
+                var macro = new MacroWindow(editor, new Presentation(english), editor.Settings.Profiles, "");
+                macro.Capture(Key.B, ModifierKeys.None, 1);
+                Click(macro.Record);
+                macro.Capture(Key.C, ModifierKeys.Control, 10);
+                macro.Capture(Key.V, ModifierKeys.Control, 210);
+                macro.Capture(Key.Escape, ModifierKeys.None, 220);
+                macro.Capture(Key.A, ModifierKeys.None, 300);
+                Verify(macro.Build().Value == "Keys Ctrl+C\nWait 200\nKeys Ctrl+V", "explicit recording, delay and Esc");
+                macro.Rows.SelectedIndex = 1;
+                macro.Value.Text = "123";
+                Click(macro.Replace);
+                Click(macro.Up);
+                macro.Times.Text = "2";
+                Verify(macro.Build().Value == "Repeat 2\nWait 123\nKeys Ctrl+C\nKeys Ctrl+V", "replace and move a step");
+                macro.CheckDraft(macro.Build());
+                try { macro.CheckDraft(new(ActionKind.Macro, "Command echo test")); throw new Exception("Unsafe draft"); }
+                catch (InvalidDataException) { }
+                var maxDraft = new SoftwareAction(ActionKind.Macro, string.Join("\n", Enumerable.Repeat("Keys A", 200)));
+                macro.CheckDraft(maxDraft);
+                try { macro.CheckDraft(maxDraft with { Value = maxDraft.Value + "\nWait 1" }); throw new Exception("Oversized draft"); }
+                catch (InvalidDataException) { }
+                Click(macro.Delete);
+                macro.Kind.SelectedItem = ActionKind.Wait;
+                Click(macro.Add);
+                macro.Times.Text = "1";
+                if (shots != null) await RenderWindowAsync(macro, shots, english ? "macro-en" : "macro-ru", 740, 600);
+                editor.Argument.Text = macro.Build().Value;
+                Verify(editor.Argument.Text.ReplaceLineEndings("\n") == "Keys Ctrl+C\nWait 200\nKeys Ctrl+V", "delete and insert");
+                macro.Close();
                 Click(editor.Assign);
                 editor.EnabledBox.IsChecked = true;
                 Verify(editor.Settings.Rules.Length == 2 && editor.Run && store.Load().Rules.Length == 0,
