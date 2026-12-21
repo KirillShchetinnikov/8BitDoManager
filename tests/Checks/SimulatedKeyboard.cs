@@ -12,6 +12,7 @@ internal static partial class Offline
         internal byte Flags = 5;
         internal byte Battery = 90;
         internal byte Macro;
+        internal byte[][] MacroReports = [];
         internal bool OtherFirmware;
         internal bool NoOtherKeys;
         internal bool Incomplete;
@@ -54,7 +55,7 @@ internal static partial class Offline
         internal async Task<KeyboardState> ProfileAsync(CancellationToken token = default)
         {
             using var reports = ProfileReports();
-            var state = await Retro108.ReadAsync(reports, token, directKey: DirectKey);
+            var state = await Retro108.ReadAsync(reports, token, directKey: DirectKey, details: MacroReports.Length != 0);
             return Incomplete ? state with { Responses = state.Responses.Skip(1).ToArray() } : state;
         }
 
@@ -86,7 +87,7 @@ internal static partial class Offline
                 tail[12]++;    // matching checksum
             }
             return new Reports([
-                .. pages, Packet(0x88, Flags), Packet(0x82, Macro),
+                .. pages, Packet(0x88, Flags), Packet(0x82, Macro), .. MacroReports,
                 .. index,
                 .. keys.Select(a => Packet([0x83, a.Key, a.Type, .. BitConverter.GetBytes(a.Value)])),
                 .. empty.Select(key => Packet(0x83, key)),

@@ -52,6 +52,37 @@ internal static partial class Offline
                 (await copies.ListAsync()).Count == 2, "Manager undo after restart with fresh checkpoint");
         }
 
+        var macro = HardwareMacro.Create(233, "F13", 1, [MacroEvent.Key(104, true), MacroEvent.Key(104, false)]);
+        var longMacro = HardwareMacro.Create(233, "Max", 99,
+            Enumerable.Repeat(new[] { MacroEvent.Key(4, true), MacroEvent.Key(4, false) }, 100).SelectMany(p => p));
+        var chunks = MacroWire.Frames(longMacro).Skip(1).ToArray();
+        Check(chunks[0][6] == 25 && chunks[1][6] == 24 && chunks[^1][3] == 0 &&
+            chunks.SelectMany(c => c.Skip(7).Take(c[6])).SequenceEqual(Convert.FromHexString(longMacro.Hex)),
+            "604 byte macro without dropped bytes");
+        foreach (int missing in new[] { 0, 1, 2, 3 })
+        {
+            var board = new SimulatedKeyboard { NoOtherKeys = true };
+            var copies = history();
+            using var wire = new ProbeHid(board) { LoseAckAt = missing };
+            var before = await board.ProfileAsync();
+            Task<KeyboardState> Request(KeyboardState state, UsbChange? request) =>
+                new UsbSettings(copies).RunAsync(Usb, state, request, wire, () => [Usb], default, temporary: true);
+            try
+            {
+                var after = await Request(before, new(233, null) { Macro = macro });
+                Check(after.MacroData?.Single() == macro, "readback before removal");
+                await Request(after, null);
+                if (missing != 0) throw new Exception("Expected lost ACK");
+            }
+            catch (IOException) when (missing != 0)
+            {
+                Check(new UsbSettings(copies).NeedsRecovery, "macro recovery receipt");
+                await Request(await board.ProfileAsync(), null);
+            }
+            Check(!new UsbSettings(copies).NeedsRecovery &&
+                !BackupComparison.Differences(before, await board.ProfileAsync()).Any(), $"macro roundtrip lost ACK={missing}");
+        }
+
         var batch = new SimulatedKeyboard();
         var desired = new SimulatedKeyboard { SuperA = F13, Flags = 2, Name = "Other" };
         var snapshot = Backup.Capture(Usb, await desired.ProfileAsync(), DateTimeOffset.UtcNow, false);

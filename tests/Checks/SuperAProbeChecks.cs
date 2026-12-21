@@ -9,6 +9,7 @@ internal static partial class Offline
     {
         private Reports? reading;
         private bool ack;
+        private byte[]? label;
         internal bool LoseAck;
         internal int LoseAckAt;
         private int writes;
@@ -20,6 +21,26 @@ internal static partial class Offline
         {
             token.ThrowIfCancellationRequested();
             var bytes = packet.Span;
+            if (bytes is [0x52, 0x74, 233, 6, 0, 0, 70, 0, 49, 0, 51, ..])
+            {
+                label = Packet(0x84, 233, 6, 0, 0, 70, 0, 49, 0, 51);
+                ack = true;
+                return ValueTask.CompletedTask;
+            }
+            if (bytes is [0x52, 0x76, 233, 0, 0, 0, 26, 1, 1, 0, 2, 129, 104, 0, 1, 104, 0, ..] && label != null)
+            {
+                keyboard.Macro = 233;
+                keyboard.MacroReports = [label, Packet(0x86, 233, 0, 0, 0, 10, 1, 1, 0, 2, 129, 104, 0, 1, 104, 0)];
+                ack = true;
+                return ValueTask.CompletedTask;
+            }
+            if (bytes is [0x52, 0x77, 233, 2, ..] && keyboard.Macro == 233)
+            {
+                keyboard.Macro = 0;
+                keyboard.MacroReports = [];
+                ack = true;
+                return ValueTask.CompletedTask;
+            }
             if (bytes is [0x52, 0x78, <= 7, ..] && bytes.Length == 33 &&
                 !bytes[3..].ContainsAnyExcept((byte)0))
             {
