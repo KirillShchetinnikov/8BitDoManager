@@ -47,11 +47,11 @@ internal sealed partial class SuperASeries : Window
         return exitCode;
     }
 
-    private SuperASeries(int start, int end, bool playback = false)
+    private SuperASeries(int start, int end, bool playback = false, bool power = false)
     {
         first = start;
         last = end;
-        Title = "Retro 108   ·   Проверка Super A по USB";
+        Title = power ? "Retro 108   ·   Super B после выключения" : "Retro 108   ·   Проверка Super A по USB";
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.CanMinimize;
         Width = 560;
@@ -79,12 +79,12 @@ internal sealed partial class SuperASeries : Window
         buttons.Children.Add(stop);
         buttons.Children.Add(next);
         panel.Children.Add(buttons);
-        panel.Children.Add(new TextBlock { Text = "Не отключайте USB до завершения проверки.", FontSize = 14,
+        panel.Children.Add(new TextBlock { Text = power ? "Отключайте USB только по подсказке в этом окне." : "Не отключайте USB до завершения проверки.", FontSize = 14,
             Margin = new Thickness(0, 18, 0, 0), Foreground = Brushes.DimGray });
         next.Click += (_, _) => Decide(true);
         stop.Click += (_, _) => { if (!running && decision == null) Close(); else Decide(false); };
         Closing += (_, e) => { if (running) e.Cancel = true; };
-        if (playback) Loaded += async (_, _) => await PlaybackAsync();
+        if (playback) Loaded += async (_, _) => await PlaybackAsync(power);
         else Loaded += async (_, _) => await RunAsync();
     }
 

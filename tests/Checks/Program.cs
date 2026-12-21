@@ -1,7 +1,7 @@
 using BitDo.Devices;
 
 #if KEY_USB_PROBE
-if (args is ["--macro-playback", "check" or "series" or "restore"])
+if (args is ["--macro-playback", "check" or "series" or "power" or "restore"])
 {
     Environment.ExitCode = await SuperASeries.PlayAsync(args[1]);
     return;

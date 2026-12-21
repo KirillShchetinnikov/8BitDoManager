@@ -35,9 +35,15 @@ internal sealed partial class SuperASeries
         ];
     }
 
+    private static Scenario PowerCase()
+    {
+        var test = Cases()[^1];
+        return test with { Macro = test.Macro with { Key = Keys108.SuperB } };
+    }
+
     private static void ValidateCases()
     {
-        foreach (var test in Cases())
+        foreach (var test in Cases().Append(PowerCase()))
         {
             var data = Convert.FromHexString(test.Macro.Hex);
             var events = test.Macro.Decode();
@@ -49,7 +55,7 @@ internal sealed partial class SuperASeries
                 events.Where(e => e.Code == 15).Sum(e => e.Value) * data[1] != test.Duration ||
                 !packets.SelectMany(p => p.Skip(7).Take(p[6])).Take(data.Length).SequenceEqual(data))
                 throw new InvalidDataException(test.Macro.Name);
-            Console.WriteLine($"PLAN {test.Macro.Name}: {events.Length} steps, {packets.Length} data reports, {test.Expected.Length} edges");
+            Console.WriteLine($"PLAN {Keys108.Name(test.Macro.Key)} {test.Macro.Name}: {events.Length} steps, {packets.Length} data reports, {test.Expected.Length} edges");
         }
     }
 
@@ -67,7 +73,7 @@ internal sealed partial class SuperASeries
         int code = 1;
         var thread = new Thread(() =>
         {
-            var window = new SuperASeries(1, 4, true);
+            var window = new SuperASeries(1, mode == "power" ? 1 : 4, true, mode == "power");
             window.ShowDialog();
             code = window.result;
         });
@@ -87,7 +93,7 @@ internal sealed partial class SuperASeries
     {
         var current = await WindowsHid.ReadAsync(device, default);
         if (!Session.NeedsRecovery || current.MacroKeys.Count > 0 &&
-            !Cases().Any(c => current.MacroData is [var macro] && c.Macro == macro))
+            !Cases().Append(PowerCase()).Any(c => current.MacroData is [var macro] && c.Macro == macro))
             throw new InvalidDataException("Состояние не совпадает с пробой.");
         try { await Session.RestoreAsync(device, current, default); }
         catch (Exception ex) when (Session.NeedsRecovery)
@@ -122,7 +128,7 @@ internal sealed partial class SuperASeries
 
     private static async Task<bool> InstallAsync(HidDevice device, KeyboardState baseline, HardwareMacro macro)
     {
-        var change = new UsbChange(Keys108.SuperA, null) { Macro = macro };
+        var change = new UsbChange(macro.Key, null) { Macro = macro };
         try
         {
             using var wire = WindowsHid.OpenVerified(device, FileShare.Read);
@@ -145,10 +151,56 @@ internal sealed partial class SuperASeries
         }
     }
 
-    private async Task PlaybackAsync()
+    private async Task<bool> CycleAsync(HidDevice device, KeyboardState baseline, HardwareMacro macro)
     {
-        position.Text = "RETRO 108   /   SUPER A   /   USB";
-        Present("Проверка макросов", "Закройте Manager и Ultimate Software. Погасите ♥.\nЧетыре временных макроса с возвратом после каждого. Управляйте окном мышью.");
+        stop.Content = "Вернуть без пробы";
+        next.Content = "USB отключён";
+        do
+        {
+            Present("Выключите клавиатуру", "Макрос прочитан. Поставьте переключатель в OFF, отсоедините USB и убедитесь, что индикаторы погасли. Нажмите «USB отключён» мышью до подключения кабеля.");
+            if (!await WaitAsync(true)) return false;
+        } while (WindowsHid.Discover().Contains(device));
+
+        Present("USB отключён", "Оставьте клавиатуру выключенной на 5 секунд. Дождитесь подсказки.");
+        await Task.Delay(5000);
+        if (WindowsHid.Discover().Contains(device)) throw new IOException("USB подключён слишком рано.");
+        Console.WriteLine("USB absent at both checks");
+        next.Content = "♥ погашен · проверить";
+        stop.Content = "♥ погашен · вернуть";
+        bool proceed;
+        do
+        {
+            Present("Подключите USB", "Подключите ту же клавиатуру в тот же порт. Оставьте переключатель в OFF для работы по кабелю. Погасите ♥ и нажмите «проверить» мышью.");
+            proceed = await WaitAsync(true);
+        } while (!WindowsHid.Discover().Contains(device));
+
+        CheckApps();
+        if (KeyProbe.Select(WindowsHid.Discover()) != device) throw new IOException("USB изменился.");
+        var live = await WindowsHid.ReadAsync(device, default);
+        if (!UsbSettings.MacroSupported(device, live) || live.Firmware != baseline.Firmware)
+            throw new InvalidDataException("Проверьте прошивку и профиль.");
+        if (!BackupComparison.Differences(baseline, live).Any())
+        {
+            Console.WriteLine("MACRO LOST");
+            return false;
+        }
+        var expected = new UsbChange(macro.Key, null) { Macro = macro }.Target(baseline);
+        if (live.MacroData is not [var saved] || saved != macro || BackupComparison.Differences(expected, live).Any())
+            throw new InvalidDataException("После включения профиль отличается от ожидаемого.");
+        Console.WriteLine($"PERSISTED {saved.Hex.Length / 2} bytes");
+        return proceed;
+    }
+
+    private async Task PlaybackAsync(bool power)
+    {
+        Scenario[] tests = power ? [PowerCase()] : Cases();
+        var key = tests[0].Macro.Key;
+        var button = Keys108.Name(key);
+        position.Text = $"RETRO 108   /   {button}   /   USB";
+        if (power)
+            Present("Макрос после выключения", "Закройте Manager и Ultimate Software. Погасите ♥. Запишем временный F16–F19 на Super B. Дождитесь разрешения отключить USB. Управляйте окном мышью.");
+        else
+            Present("Проверка макросов", "Закройте Manager и Ultimate Software. Погасите ♥.\nЧетыре временных макроса с возвратом после каждого. Управляйте окном мышью.");
         if (!await WaitAsync(true)) { Close(); return; }
         running = true;
         try
@@ -163,30 +215,36 @@ internal sealed partial class SuperASeries
             Register(handle);
             quiet.Tick += (_, _) => FinishSample();
             var baseline = await WindowsHid.ReadAsync(device, default);
-            if (!UsbSettings.Supported(device, baseline) || baseline.Assignments.Any(a => a.Key == Keys108.SuperA))
-                throw new InvalidDataException("Проверьте профиль и Super A.");
+            if (!UsbSettings.Supported(device, baseline) || baseline.Assignments.Any(a => a.Key == key))
+                throw new InvalidDataException($"Проверьте профиль и {button}.");
             int passed = 0;
-            foreach (var test in Cases())
+            foreach (var test in tests)
             {
                 CheckApps();
-                position.Text = $"SUPER A   /   {++current} ИЗ 4   /   {test.Macro.Count} ШАГОВ";
+                position.Text = $"{button}   /   {++current} ИЗ {tests.Length}   /   {test.Macro.Count} ШАГОВ";
                 Present(test.Macro.Name, "Проверяем копию и записываем макрос. Не нажимайте клавиши.");
                 if (!await InstallAsync(device, baseline, test.Macro))
                 {
                     Console.WriteLine("NOT STORED " + test.Macro.Name);
                     Present("Макрос не записан", "Исходный профиль проверен. Оставьте ♥ погашенным.");
                     stop.Content = "Остановить";
-                    next.Content = current == 4 ? "Завершить" : "Дальше";
+                    next.Content = current == tests.Length ? "Завершить" : "Дальше";
                     if (!await WaitAsync(true)) break;
                     continue;
                 }
                 Console.WriteLine("READBACK " + test.Macro.Name);
+                if (power && !await CycleAsync(device, baseline, test.Macro))
+                {
+                    CheckApps();
+                    await ReturnAsync(device);
+                    break;
+                }
                 edges.Clear();
                 elapsed.Reset();
                 armed = test;
                 stop.Content = "♥ погашен · остановить";
-                next.Content = current == 4 ? "♥ погашен · завершить" : "♥ погашен · дальше";
-                Present(test.Macro.Name, "1. Включите ♥.\n2. Один раз нажмите и отпустите Super A.\nОставьте это окно активным. Если событий нет, погасите ♥ и нажмите «остановить».");
+                next.Content = current == tests.Length ? "♥ погашен · завершить" : "♥ погашен · дальше";
+                Present(test.Macro.Name, $"1. Включите ♥.\n2. Один раз нажмите и отпустите {button}.\nОставьте это окно активным. Если событий нет, погасите ♥ и нажмите «остановить».");
                 bool advance = await WaitAsync(false);
                 quiet.Stop();
                 armed = null;
@@ -195,7 +253,7 @@ internal sealed partial class SuperASeries
                 catch (IOException ex) { Console.WriteLine(ex.Message); match = advance = false; }
                 if (match) passed++;
                 Console.WriteLine($"PLAY {test.Macro.Name} {match} {edges.Count}/{test.Expected.Length}");
-                Present("Возвращаем Super A", "Не нажимайте клавиши.");
+                Present($"Возвращаем {button}", "Не нажимайте клавиши.");
                 await ReturnAsync(device);
                 var actual = await WindowsHid.ReadAsync(device, default);
                 if (actual.Firmware != baseline.Firmware || BackupComparison.Differences(baseline, actual).Any())
@@ -203,8 +261,8 @@ internal sealed partial class SuperASeries
                 progress.Value = current;
                 if (!advance) break;
             }
-            result = passed == 4 ? 0 : 1;
-            Present($"Совпало {passed} из 4", "Исходный профиль проверен. Закройте окно.");
+            result = passed == tests.Length ? 0 : 1;
+            Present($"Совпало {passed} из {tests.Length}", "Исходный профиль проверен. Закройте окно.");
         }
         catch (Exception ex)
         {
@@ -252,7 +310,7 @@ internal sealed partial class SuperASeries
         if (edges.Count == 0) elapsed.Start();
         edges.Add((p.Flags & 1) == 0 ? vk : -vk);
         Console.WriteLine($"EDGE {edges[^1]} {elapsed.ElapsedMilliseconds}");
-        steps.Text = $"События Windows · {edges.Count} / {armed.Expected.Length}\nДождитесь результата. Не нажимайте Super A повторно.";
+        steps.Text = $"События Windows · {edges.Count} / {armed.Expected.Length}\nДождитесь результата. Не нажимайте кнопку повторно.";
         next.IsEnabled = stop.IsEnabled = false;
         quiet.Stop();
         quiet.Start();
