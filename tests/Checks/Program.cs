@@ -1,5 +1,13 @@
 using BitDo.Devices;
 
+#if KEY_USB_PROBE
+if (args is ["--super-a-series", var from, var to])
+{
+    Environment.ExitCode = SuperASeries.ShowRange(from, to);
+    return;
+}
+#endif
+
 if (args is ["--profile-name-usb" or "--profile-name-verify", _])
 {
 #if PROFILE_NAME_USB_PROBE

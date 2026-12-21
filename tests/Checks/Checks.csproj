@@ -23,6 +23,7 @@
     <Error Text="Выберите только один режим аппаратной проверки." />
   </Target>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" Condition="'$(KeyUsbProbe)' == 'true'" />
     <ProjectReference Include="../../src/Devices/Devices.csproj" />
   </ItemGroup>
 </Project>

@@ -5,5 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.3.0</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The opt-in USB checks require WPF. Do not reuse the console-only restore assets. -->
+    <MSBuildProjectExtensionsPath Condition="'$(MSBuildProjectName)' == 'Checks' and '$(KeyUsbProbe)' == 'true'">$(MSBuildProjectDirectory)/obj/KeyUsbProbe/</MSBuildProjectExtensionsPath>
   </PropertyGroup>
 </Project>

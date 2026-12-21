@@ -18,8 +18,22 @@ internal sealed class KeyProbe(HidDevice device, Func<IReadOnlyList<HidDevice>> 
         return wired[0];
     }
 
-    internal async Task<TrialResult> RunAsync(bool recover, Func<string, bool> confirm,
-        Action checkButton, CancellationToken token = default)
+    internal Task<TrialResult> RunAsync(bool recover, Func<string, bool> confirm,
+        Action checkButton, CancellationToken token = default) =>
+        RunCoreAsync(recover, confirm, () => { checkButton(); return Task.CompletedTask; }, token);
+
+    // The operator starts the series and explicitly advances each step in the window.
+    // Pin it to an empty Super A on the same initial profile throughout.
+    internal Task<TrialResult> RunSeriesStepAsync(KeyboardState baseline, Func<Task> checkButton)
+    {
+        ArgumentNullException.ThrowIfNull(baseline);
+        if (mapping.Key != Keys108.SuperA || mapping.Function < 14 || baseline.Assignments.Any(a => a.Key == mapping.Key))
+            throw new InvalidOperationException("Для серии F14–F24 нужна свободная Super A.");
+        return RunCoreAsync(false, _ => true, checkButton, default, baseline);
+    }
+
+    private async Task<TrialResult> RunCoreAsync(bool recover, Func<string, bool> confirm,
+        Func<Task> checkButton, CancellationToken token, KeyboardState? baseline = null)
     {
         if (!recover && File.Exists(Pending))
             throw new InvalidOperationException("Есть незавершённая проба. Сначала проверьте восстановление исходной клавиши.");
@@ -36,6 +50,8 @@ internal sealed class KeyProbe(HidDevice device, Func<IReadOnlyList<HidDevice>> 
         else
         {
             var (_, state) = await ReadAsync(token);
+            if (baseline != null && (baseline.Firmware != state.Firmware || BackupComparison.Differences(baseline, state).Any()))
+                throw new InvalidDataException("Настройки изменились с начала серии. Проба остановлена.");
             var plan = Plan(state);
             if (target != null && string.IsNullOrWhiteSpace(state.Profile))
                 throw new InvalidDataException("Для проверки нажатия нужен именованный профиль. Имя не изменено.");
@@ -46,7 +62,7 @@ internal sealed class KeyProbe(HidDevice device, Func<IReadOnlyList<HidDevice>> 
             result = await trial.ApplyAsync(token);
             if (result == TrialResult.Applied)
             {
-                checkButton();
+                await checkButton();
                 // Reread after the operator's pause, before saving a second checkpoint.
                 result = await trial.RunAsync(token);
             }

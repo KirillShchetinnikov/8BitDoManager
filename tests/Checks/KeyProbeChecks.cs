@@ -100,5 +100,37 @@ internal static partial class Offline
             () => verify.VerifyAsync(trial.CompletedCopy!));
         Check(second.Changes.Count == 0 && (await verifyFiles.ListAsync()).Count == 2,
             "reconnection verification never writes or starts another trial");
+
+        var series = new SimulatedKeyboard { Name = "Work" };
+        var baseline = await series.ProfileAsync();
+        using var reports = new ProbeHid(series);
+        var checkpoints = history();
+        KeyProbe Step(int n) => new(Usb, () => series.Devices, reports, checkpoints, new(Keys108.SuperA, n));
+        for (int n = 14; n <= 24; n++)
+        {
+            var probe = Step(n);
+            var pause = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var run = probe.RunSeriesStepAsync(baseline, () => { pause.SetResult(); return next.Task; });
+            await Task.WhenAny(pause.Task, run).WaitAsync(TimeSpan.FromSeconds(10));
+            if (run.IsCompleted || series.SuperA != new Assignment(Keys108.SuperA, 7, (uint)(n + 91) << 8))
+                throw new Exception($"Missing pause at F{n}");
+            next.SetResult();
+            if (await run != TrialResult.Restored || series.SuperA != null) throw new Exception("Series restore");
+            await probe.VerifyAsync(probe.CompletedCopy!);
+        }
+        Check(reports.Changes.Count == 22 && (await checkpoints.ListAsync()).Count == 22,
+            "F14–F24 wait for the operator and restore Super A before each next step");
+        series.Flags ^= 1;
+        await ExpectAsync<InvalidDataException>("series stops on changed settings before another write",
+            () => Step(18).RunSeriesStepAsync(baseline, () => Task.CompletedTask));
+        series.Flags ^= 1;
+        series.SuperA = CopyAction;
+        var occupiedState = await series.ProfileAsync();
+        await ExpectAsync<InvalidOperationException>("series refuses occupied Super A",
+            () => Step(18).RunSeriesStepAsync(occupiedState, () => Task.CompletedTask));
+        await ExpectAsync<InvalidOperationException>("series refuses other source keys",
+            () => Probe().RunSeriesStepAsync(baseline, () => Task.CompletedTask));
+        Check(reports.Changes.Count == 22, "failed series guards send no assignment");
     }
 }
