@@ -7,6 +7,11 @@ public partial class App : Application
     private EventWaitHandle? activate;
     private RegisteredWaitHandle? listener;
 
+    // On the tested GPU the default WPF path retains kernel handles for each
+    // recreated HWND, including plain WPF dialogs. Set before the first window.
+    internal static void ConfigureRendering() =>
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
     private void StartManager(object sender, StartupEventArgs e)
     {
         activate = new(false, EventResetMode.AutoReset, @"Local\8BitDoManager.Show", out bool first);
@@ -16,6 +21,7 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        ConfigureRendering();
         var window = new MainWindow();
         MainWindow = window;
         listener = ThreadPool.RegisterWaitForSingleObject(activate,

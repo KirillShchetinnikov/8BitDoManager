@@ -10,9 +10,10 @@ internal static partial class Program
     [DllImport("user32.dll")]
     private static extern uint GetGuiResources(nint process, uint flags);
 
-    private static async Task ResourceChecks(bool softwareOnly)
+    private static async Task ResourceChecks(bool defaultRenderer)
     {
-        if (softwareOnly) System.Windows.Media.RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        if (!defaultRenderer) App.ConfigureRendering();
+        int warmHandles = 0;
         using var process = Process.GetCurrentProcess();
         var windows = new List<WeakReference>();
         var timer = Stopwatch.StartNew();
@@ -33,12 +34,17 @@ internal static partial class Program
             GC.WaitForPendingFinalizers();
             GC.Collect();
             process.Refresh();
+            if (i == 119) warmHandles = process.HandleCount;
             Console.WriteLine($"cycles={i+1} live={windows.Count(w => w.IsAlive)} " +
                 $"managed={GC.GetTotalMemory(false)} private={process.PrivateMemorySize64} " +
                 $"handles={process.HandleCount} GDI={GetGuiResources(process.Handle, 0)} " +
                 $"USER={GetGuiResources(process.Handle, 1)} elapsed={timer.ElapsedMilliseconds}ms " +
                 $"cpu={process.TotalProcessorTime.TotalMilliseconds:F0}ms");
         }
+        // Allow one extra handle per window for runtime noise. The regression
+        // retained two pairs of mutex/section handles per window after warm-up.
+        if (!defaultRenderer)
+            Verify(process.HandleCount - warmHandles <= 24, "no sustained handle growth after warm-up");
         Verify(windows.Take(12).All(w => !w.IsAlive), "closed windows released after repeated layout");
     }
 

@@ -25,7 +25,8 @@ internal static partial class Program
                     return;
                 }
 #endif
-                if (args is ["--resources" or "--resources-software"]) await ResourceChecks(args[0] == "--resources-software");
+                if (args is ["--resources" or "--resources-software" or "--resources-default"])
+                    await ResourceChecks(args[0] == "--resources-default");
                 else if (args is ["--online-release"])
                 {
                     using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
