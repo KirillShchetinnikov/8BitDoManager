@@ -42,9 +42,10 @@ public partial class MainWindow
         };
     }
 
-    internal void ApplyActions(ActionSettings settings, bool enabled)
+    internal void ApplyActions(ActionSettings settings, bool enabled, bool suppressLayers = false)
     {
         software.Configure(settings);
+        captureLayers = enabled && suppressLayers;
         actionsLoaded = true;
         actionError = null;
         runActions = enabled;
@@ -129,9 +130,8 @@ public partial class MainWindow
             var editor = new ActionsWindow(this, ui, software.Settings, actionStore,
                 SoftwareSession.Routes(state, bluetooth != null), selected, runActions, bluetooth != null, captureWheel, captureLayers);
             if (editor.ShowDialog() != true) return;
-            captureLayers = editor.Run && editor.LayerEnable.IsChecked == true;
             captureWheel = editor.Run && editor.CaptureWheel;
-            ApplyActions(editor.Settings, editor.Run);
+            ApplyActions(editor.Settings, editor.Run, editor.LayerEnable.IsChecked == true);
         }
         catch (Exception ex) when (StorageError(ex) || ex is System.Text.Json.JsonException or ArgumentException)
         {

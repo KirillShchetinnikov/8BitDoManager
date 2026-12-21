@@ -5,9 +5,9 @@ internal static class SettingsProbe
 {
     internal static async Task RunAsync(string mode)
     {
-        if (mode != "volume")
+        if (mode is not ("volume" or "verify"))
         {
-            Console.WriteLine("Погасите ♥. actions — три временных назначения Super A, locks — три блокировки с возвратом, selection — Super A → F13 и три блокировки по одной с возвратом из копии, restore — возврат по журналу.");
+            Console.WriteLine("Погасите ♥. actions — три временных назначения Super A, locks — три блокировки с возвратом, selection — Super A → F13 и три блокировки по одной с возвратом из копии, power — временно Super A → F13 до отдельной команды restore, restore — возврат по журналу.");
             Console.WriteLine($"Для подтверждения введите USB {mode}");
             if (Console.IsInputRedirected || Console.IsOutputRedirected || Console.ReadLine() != $"USB {mode}")
                 throw new OperationCanceledException("USB trial cancelled.");
@@ -18,6 +18,14 @@ internal static class SettingsProbe
         var baseline = await WindowsHid.ReadAsync(device, default);
         if (!UsbSettings.Supported(device, baseline)) throw new InvalidDataException("Unsupported USB profile.");
         Console.WriteLine($"Firmware {baseline.Firmware}, locks {baseline.Locks}, mappings {baseline.Assignments.Count}");
+        if (mode == "verify")
+        {
+            if (!settings.NeedsRecovery) throw new InvalidOperationException("No pending probe.");
+            using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
+            await settings.RunAsync(device, baseline, null, stream, WindowsHid.Discover, default, verifyOnly: true);
+            Console.WriteLine("Original verified. No write sent.");
+            return;
+        }
         if (mode == "restore")
         {
             if (!settings.NeedsRecovery) throw new InvalidOperationException("No pending probe.");
@@ -27,6 +35,17 @@ internal static class SettingsProbe
         }
         if (settings.NeedsRecovery || baseline.Assignments.Any(a => a.Key == Keys108.SuperA))
             throw new InvalidOperationException("Unfinished operation or Super A already in use.");
+        if (mode == "power")
+        {
+            if (baseline.Locks != 0 || baseline.Assignments.Count != 0 || baseline.MacroKeys.Count != 0 ||
+                settings.CanUndo || Directory.EnumerateFiles(history.Folder, "*.pending", SearchOption.AllDirectories).Any())
+                throw new InvalidOperationException("Empty named profile without pending changes required.");
+            using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
+            var change = new UsbChange(Keys108.SuperA, new(Keys108.SuperA, 7, 0x6800));
+            await settings.RunAsync(device, baseline, change, stream, WindowsHid.Discover, default, temporary: true);
+            Console.WriteLine("Super A -> F13 verified. After reconnect turn off Profile and use --settings-usb restore.");
+            return;
+        }
         if (mode == "selection")
         {
             if (baseline.Locks != 0 || baseline.Assignments.Count != 0 || baseline.MacroKeys.Count != 0 ||

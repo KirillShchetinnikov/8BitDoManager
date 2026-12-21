@@ -34,6 +34,7 @@ internal static partial class Program
                 }
                 else if (args is ["--online-catalog"]) await OnlineCatalogCheck();
                 else if (args is ["--maintenance-preview", var outputFolder]) await MaintenancePreview(outputFolder);
+                else if (args is ["--layer-usb"]) await LayerTestAsync();
                 else if (args is ["--test-keys-usb"]) await PhysicalTestAsync();
                 else if (args is ["--wheel-usb"]) await WheelProbe.RunAsync();
                 else if (args is ["--chrome"]) await ChromeAsync();

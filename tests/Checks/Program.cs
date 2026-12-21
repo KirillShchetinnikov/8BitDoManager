@@ -16,7 +16,15 @@ if (args is ["--macro-usb", "F13" or "verify" or "restore"])
 
 if (args is ["--settings-usb", var mode])
 {
-    await SettingsProbe.RunAsync(mode);
+    try { await SettingsProbe.RunAsync(mode); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException or
+        UnauthorizedAccessException or OperationCanceledException or TimeoutException or System.ComponentModel.Win32Exception)
+    {
+        Console.Error.WriteLine(ex.Message);
+        if (File.Exists(Path.Combine("Backups", "Manager.pending")))
+            Console.Error.WriteLine("Сохраните Backups. Перед возвратом сверьте профиль и журнал. Не повторяйте запись.");
+        Environment.ExitCode = 1;
+    }
     return;
 }
 
