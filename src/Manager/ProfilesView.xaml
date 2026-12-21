@@ -121,6 +121,14 @@
                         </StackPanel>
                         <TextBlock x:Name="NoSource" Margin="20,18" TextWrapping="Wrap" Style="{DynamicResource Hint}"/>
                         <StackPanel x:Name="Contents">
+                            <Border x:Name="NameCheck" Margin="20,14,20,0" Padding="12,2,0,2" BorderThickness="3,0,0,0"
+                                    Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock x:Name="CheckHeading" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="CheckDetail" TextWrapping="Wrap" Style="{DynamicResource Hint}"
+                                               Margin="0,3,0,0" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                            </Border>
                             <Border Margin="20,14,20,12" Background="{DynamicResource Page}" Padding="13,10" CornerRadius="8">
                                 <StackPanel>
                                     <TextBlock x:Name="Origin" FontWeight="SemiBold" TextWrapping="Wrap"/>

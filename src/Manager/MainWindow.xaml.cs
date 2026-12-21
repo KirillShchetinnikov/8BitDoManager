@@ -202,7 +202,7 @@ public partial class MainWindow : Window
         busy = true;
         UpdateRefreshButton();
         Backups.SetContext(ui, current, busy);
-        Profiles.SetContext(ui, current, busy);
+        Profiles.SetContext(ui, current, busy, MultipleKeyboards);
         LayoutView.BeginReading();
         UpdateLighting();
         Status.Text = T("Чтение устройства…", "Reading device…");
@@ -256,7 +256,7 @@ public partial class MainWindow : Window
         ReadOnlyLabel.Text = T("Только чтение", "Read only");
         UpdateCaption();
         Backups.SetContext(ui, current, busy);
-        Profiles.SetContext(ui, current, busy);
+        Profiles.SetContext(ui, current, busy, MultipleKeyboards);
         LanguageButton.Content = settings.English ? "RU" : "EN";
         LanguageButton.ToolTip = settings.English ? "Русский" : "English";
         ThemeButton.Content = settings.Dark ? "\uE706" : "\uE708";

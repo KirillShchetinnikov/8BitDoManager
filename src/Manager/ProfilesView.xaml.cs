@@ -18,7 +18,7 @@ public partial class ProfilesView : UserControl
     private IReadOnlyList<HistoryEntry> backups = [];
     private HistoryEntry? external;
     private int generation;
-    private bool loading, reading, saving, binding;
+    private bool loading, reading, saving, binding, multiple;
 
     private string T(string ru, string en) => ui.T(ru, en);
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -27,11 +27,12 @@ public partial class ProfilesView : UserControl
 
     public ProfilesView() => InitializeComponent();
 
-    internal void SetContext(Presentation presentation, Backup? current, bool busy)
+    internal void SetContext(Presentation presentation, Backup? current, bool busy, bool multipleKeyboards)
     {
         bool languageChanged = ui != presentation;
         bool changed = current != live;
         reading = busy;
+        multiple = multipleKeyboards;
         ui = presentation;
         live = current;
         Title.Text = T("Профили", "Profiles");
@@ -217,6 +218,7 @@ public partial class ProfilesView : UserControl
                 "Read settings via USB or the receiver, or open a file under Backups.") :
             T("Выберите источник настроек.", "Select a source for the settings.");
         UpdateActions();
+        RenderNameCheck(selected?.Profile);
         if (copy == null) { Mappings.ItemsSource = null; return; }
         var state = copy.State;
         Origin.Text = T("Исходный профиль · ", "Original profile · ") + OriginalName(copy);
@@ -229,6 +231,46 @@ public partial class ProfilesView : UserControl
         MappingsLabel.Text = T($"Назначения · {state.Assignments.Count}", $"Mappings · {state.Assignments.Count}");
         Mappings.ItemsSource = ui.Rows(state, false).Where(row => state.MacroKeys.Contains(row.Id) ||
             state.Assignments.Any(a => a.Key == row.Id)).ToList();
+    }
+
+    private void RenderNameCheck(LocalProfile? profile)
+    {
+        NameCheck.Visibility = Show(profile != null);
+        if (profile == null) return;
+        CheckHeading.Text = T("Сверка с клавиатурой по USB", "USB keyboard comparison");
+        var status = reading || multiple ? ProfileNameStatus.NoReading : ProfileNamePlan.Compare(profile, live);
+        NameCheck.SetResourceReference(Border.BorderBrushProperty, status switch
+        {
+            ProfileNameStatus.Matches or ProfileNameStatus.Ready => "Online",
+            ProfileNameStatus.NoReading or ProfileNameStatus.WiredOnly => "Muted",
+            _ => "Accent"
+        });
+        CheckDetail.Text = reading ? T("Читаем настройки…", "Reading settings…") :
+            multiple ? T("Для сверки оставьте одну Retro 108, подключённую по USB.",
+                         "For comparison, connect a single Retro 108 via USB.") : status switch
+        {
+            ProfileNameStatus.Ready => T($"Назначения и блокировки совпадают. Отличается только имя — без имени → «{profile.Name}».",
+                                         $"Mappings and locks match. Only the name differs — unnamed → “{profile.Name}”."),
+            ProfileNameStatus.Matches => T("Имя и настройки совпадают. Состояние кнопки Profile неизвестно.",
+                                           "Name and settings match. The Profile button state is unknown."),
+            ProfileNameStatus.NoReading => T("Подключите Retro 108 по USB и нажмите F5, чтобы сверить настройки.",
+                                             "Connect the Retro 108 via USB and press F5 to compare settings."),
+            ProfileNameStatus.WiredOnly => T("Для сверки нужны профиль из проводной копии и чтение по USB.",
+                                             "Comparison requires a profile from a wired capture and a USB reading."),
+            ProfileNameStatus.UnsupportedVersion => T("Для сверки нужны USB-ревизия 0114 и прошивка 1.1.5r.",
+                                                       "Comparison requires USB revision 0114 and firmware 1.1.5r."),
+            ProfileNameStatus.Macros => T("Сверка неполная. Шаги макросов недоступны.",
+                                          "Comparison incomplete. Macro steps are unavailable."),
+            ProfileNameStatus.UnknownSettings => T("Обнаружены неизвестные назначения или блокировки.",
+                                                   "Unknown mapping or lock data detected."),
+            ProfileNameStatus.SettingsChanged => T("Назначения или блокировки отличаются от сохранённых. Проверьте раздел «Копии».",
+                                                   "Mappings or locks differ from the saved settings. Check Backups."),
+            ProfileNameStatus.AlreadyNamed => T("У исходного профиля или клавиатуры уже есть имя. Переименование недоступно.",
+                                                "The source or keyboard already has a name. Renaming is unavailable."),
+            ProfileNameStatus.InvalidName => T("Кодировка имени не подтверждена.", "Could not verify the name encoding."),
+            _ => T("Для сверки не хватает данных USB. Повторите чтение по F5.",
+                   "USB data is incomplete. Press F5 to read again.")
+        };
     }
 
     private async void NameKey(object sender, KeyEventArgs e)

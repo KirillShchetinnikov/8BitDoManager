@@ -64,8 +64,11 @@ internal static partial class Program
             Click(window.ThemeButton);
             Verify(view.Heading.Text == "Основной" && view.Origin.Text.Contains("Original") &&
                 view.Locks.Text.Contains("Locks"), "changing language keeps the selected local profile");
+            Verify(view.NameCheck.Visibility == Visibility.Visible && view.CheckDetail.Text.Contains("Renaming") &&
+                reads == 1, "an existing USB name cannot be overwritten from the saved profile");
             if (preview != null) await RenderWindowAsync(window, preview, "saved-profile", 820, 570);
             Click(view.NewButton);
+            Verify(view.NameCheck.Visibility == Visibility.Collapsed, "comparison belongs to saved profiles only");
             view.ProfileName.Text = "Основной";
             Verify(!view.CreateButton.IsEnabled && view.NameHint.Text.Contains("already"), "duplicate name explained before saving");
             if (preview != null) await RenderWindowAsync(window, preview, "duplicate-profile", 820, 570);
@@ -78,6 +81,9 @@ internal static partial class Program
             await view.CreateAsync();
             Verify(view.Saved.Items.Count == 2 && view.Heading.Text == "Игры" && view.Mappings.Items.Count == 0 &&
                 window.Profile.Text == "No name", "name an empty keyboard locally");
+            Verify(view.CheckDetail.Text.Contains("unnamed → “Игры”") && reads == 2,
+                "shows the only difference from the latest USB reading with no extra I/O");
+            if (preview != null) await RenderWindowAsync(window, preview, "ready-profile", 820, 570);
             window.Close();
 
             devices = [];
@@ -89,6 +95,7 @@ internal static partial class Program
             view.Saved.SelectedIndex = 1;
             Verify(view.Saved.Items.Count == 2 && view.Heading.Text == "Основной" && view.Mappings.Items.Count == 2,
                 "saved profiles are readable offline after restarting");
+            Verify(view.CheckDetail.Text.Contains("F5"), "no USB comparison from cache while offline");
             Click(view.NewButton);
             view.ProfileName.Text = "Копия";
             Verify(!view.CreateButton.IsEnabled, "offline requires explicit source selection");
@@ -116,6 +123,7 @@ internal static partial class Program
             await view.CreateAsync();
             Verify(view.Heading.Text == "С макросом" && (await store.ListAsync())[0].Profile!.Settings.MacroKeys.Single() == 240,
                 "macro keys survive profile creation from an external backup");
+            Verify(view.CheckDetail.Text.Contains("проводной"), "receiver capture remains view-only for USB naming");
             Click(view.NewButton);
             view.ProfileName.Text = "Другой";
             File.Delete(file);
@@ -123,6 +131,26 @@ internal static partial class Program
             await view.CreateAsync();
             Verify(view.Feedback.Text.Contains("Не удалось") && view.Saved.Items.Count == 4 && reads == 2 &&
                 view.ProfileName.Text == "Другой", "replaced file cannot change saved settings behind the preview");
+            view.Saved.SelectedIndex = 2;
+            devices = [usb, usb with { Path = usb.Path + "2" }];
+            await window.LoadAsync(true);
+            Verify(view.Heading.Text == "Игры" && view.CheckDetail.Text.Contains("одну Retro"),
+                "ambiguous USB connection never shows a matching name plan");
+            devices = [usb];
+            state = Sample(true);
+            await window.LoadAsync(true);
+            Verify(view.CheckDetail.Text.Contains("отличаются"), "manual refresh detects mapping and lock changes");
+            state = Sample(false);
+            await window.LoadAsync(true);
+            Verify(view.CheckDetail.Text.Contains("без имени → «Игры»"), "fresh USB match clears the stale warning");
+            if (preview != null) await RenderWindowAsync(window, preview, "compare-profile", 1260, 743);
+            var reports = state.Responses.ToArray();
+            reports[0] = "54800800041804330440044B" + new string('0', 42);
+            state = state with { Profile = "Игры", Responses = reports };
+            await window.LoadAsync(true);
+            Verify(view.CheckDetail.Text.Contains("Имя и настройки совпадают") &&
+                view.CheckDetail.Text.Contains("неизвестно") && reads == 6,
+                "USB name matches without inferring the physical switch or rereading");
             window.Close();
         }
         finally { temp.Delete(recursive: true); }
