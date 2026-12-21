@@ -9,7 +9,7 @@ using System.Windows.Media;
 
 // This window exists only in the opt-in USB checks build. Every step uses KeyProbe's
 // original checkpoint, readback and recovery receipt. Only the expected function is registered.
-internal sealed class SuperASeries : Window
+internal sealed partial class SuperASeries : Window
 {
     private readonly TextBlock position = new() { FontSize = 14, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock title = new() { FontSize = 29, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
@@ -47,7 +47,7 @@ internal sealed class SuperASeries : Window
         return exitCode;
     }
 
-    private SuperASeries(int start, int end)
+    private SuperASeries(int start, int end, bool playback = false)
     {
         first = start;
         last = end;
@@ -84,7 +84,8 @@ internal sealed class SuperASeries : Window
         next.Click += (_, _) => Decide(true);
         stop.Click += (_, _) => { if (!running && decision == null) Close(); else Decide(false); };
         Closing += (_, e) => { if (running) e.Cancel = true; };
-        Loaded += async (_, _) => await RunAsync();
+        if (playback) Loaded += async (_, _) => await PlaybackAsync();
+        else Loaded += async (_, _) => await RunAsync();
     }
 
     private void Decide(bool advance)
