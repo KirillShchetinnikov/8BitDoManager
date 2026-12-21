@@ -94,6 +94,12 @@ internal static partial class Program
             Verify(full.Width == 32 && low.Height == 32, "numeric battery icons");
             var log = new BatteryLog(path);
             var first = new PowerSample(DateTimeOffset.UtcNow, "Bluetooth", 20, ChargeState.Discharging);
+            var cable = new PowerSample(first.Time.AddMinutes(5), "USB", 23, ChargeState.Unknown, 1);
+            Verify(BatteryLog.Difference(first, cable) == 3 &&
+                BatteryLog.Difference(cable with { Link = "2.4 GHz" }, first with { Time = cable.Time }) == 3 &&
+                BatteryLog.Difference(cable, first) == null && BatteryLog.Difference(first, first) == null &&
+                BatteryLog.Difference(first, cable with { Time = cable.Time.AddSeconds(1) }) == null,
+                "HID minus Bluetooth only for close ordered samples");
             Verify(log.Add(first) && !log.Add(first) && log.Rows.Count == 1, "low battery notification once");
             Verify(!log.Add(first with { Level = 24 }) && !log.Add(first) &&
                 !log.Add(first with { Level = 25 }) && !log.Add(first with { Charge = ChargeState.Charging }) &&

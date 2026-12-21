@@ -34,6 +34,15 @@ internal sealed class BatteryLog
         }
     }
 
+    // Compare adjacent transports only. A long gap can include real discharge.
+    internal static int? Difference(PowerSample previous, PowerSample current)
+    {
+        var gap = current.Time - previous.Time;
+        if (gap < TimeSpan.Zero || gap > TimeSpan.FromMinutes(5) ||
+            (previous.Link == "Bluetooth") == (current.Link == "Bluetooth")) return null;
+        return current.Link == "Bluetooth" ? previous.Level - current.Level : current.Level - previous.Level;
+    }
+
     internal bool Add(PowerSample sample)
     {
         if (sample.Level > 100) throw new ArgumentOutOfRangeException(nameof(sample));
@@ -177,8 +186,13 @@ public partial class MainWindow
             PowerHint.Text = T("В заводской прошивке 1.15 по Bluetooth доступен процент заряда без статуса зарядки (2BED). Опрос каждые 5 минут.",
                 "Stock 1.15 reports battery level over Bluetooth without charging status (2BED). Checked every 5 minutes.");
         PowerHistory.Header = T("История заряда", "Battery history") + $"  ·  {rows?.Count ?? 0}";
-        PowerRows.Text = rows == null ? "" : string.Join(Environment.NewLine, rows.AsEnumerable().Reverse().Select(
-            r => $"{r.Time.LocalDateTime:dd.MM.yyyy HH:mm}    {r.Link,-10}   {r.Level,3}%   " +
-                (r.Flag is byte flag ? $"06[12] = {flag:X2}" : r.Charge == ChargeState.Unknown ? "—" : Status(r.Charge))));
+        PowerRows.Text = rows == null ? "" : string.Join(Environment.NewLine, rows.AsEnumerable().Reverse().Select((r, index) =>
+        {
+            int before = rows.Count - index - 2;
+            string comparison = before >= 0 && BatteryLog.Difference(rows[before], r) is int difference
+                ? $"   Δ HID − BT {difference:+0;-0;0} " + T("п. п.", "pp") : "";
+            return $"{r.Time.LocalDateTime:dd.MM.yyyy HH:mm}    {r.Link,-10}   {r.Level,3}%   " +
+                (r.Flag is byte flag ? $"06[12] = {flag:X2}" : r.Charge == ChargeState.Unknown ? "—" : Status(r.Charge)) + comparison;
+        }));
     }
 }
