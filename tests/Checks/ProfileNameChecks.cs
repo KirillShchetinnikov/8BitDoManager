@@ -60,5 +60,6 @@ internal static partial class Offline
             Compare(source with { State = source.State with { Firmware = null } }) == ProfileNameStatus.UnsupportedVersion &&
             Compare(source with { State = source.State with { Responses = source.State.Responses.SkipLast(1).ToArray() } }) ==
                 ProfileNameStatus.Incomplete, "require full USB data with a known keyboard and firmware");
+        await CheckNameProbeAsync();
     }
 }

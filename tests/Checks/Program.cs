@@ -1,5 +1,16 @@
 using BitDo.Devices;
 
+if (args is ["--profile-name-usb" or "--profile-name-verify", _])
+{
+#if PROFILE_NAME_USB_PROBE
+    Environment.ExitCode = await ProfileNameConsole.RunAsync(args[1], args[0] == "--profile-name-verify");
+#else
+    Console.Error.WriteLine("Проба имени по USB отключена. Для проверки файла используйте --profile-name-plan.");
+    Environment.ExitCode = 2;
+#endif
+    return;
+}
+
 if (args is ["--profile-name"])
 {
     await Offline.CheckProfileNameAsync();

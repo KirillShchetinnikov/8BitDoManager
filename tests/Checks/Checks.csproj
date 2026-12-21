@@ -2,6 +2,11 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(ProfileNameUsbProbe)' == 'true' and '$(SuperAUsbProbe)' != 'true'">
+    <DefineConstants>$(DefineConstants);PROFILE_NAME_USB_PROBE</DefineConstants>
+    <OutputPath>bin/ProfileNameProbe/$(Configuration)/</OutputPath>
+    <IntermediateOutputPath>obj/ProfileNameProbe/$(Configuration)/</IntermediateOutputPath>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(SuperAUsbProbe)' == 'true'">
     <DefineConstants>$(DefineConstants);SUPER_A_USB_PROBE</DefineConstants>
     <OutputPath>bin/UsbProbe/$(Configuration)/</OutputPath>
