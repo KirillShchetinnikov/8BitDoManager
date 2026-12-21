@@ -92,12 +92,17 @@ internal sealed class ActionRunner(Action<string> switchProfile,
     internal static async Task CallServiceAsync(HttpClient client, SoftwareAction action, string? server,
         string? token, CancellationToken cancel)
     {
-        if (string.IsNullOrWhiteSpace(token) || !Uri.TryCreate(server?.TrimEnd('/') + "/", UriKind.Absolute, out var url)
-            || url.Scheme is not ("http" or "https") || url.UserInfo.Length != 0 || url.Query.Length != 0 || url.Fragment.Length != 0)
-            throw new InvalidOperationException("HASS_URL / HASS_TOKEN");
         var (path, json) = action.Service();
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(url, path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (!request.RequestUri!.IsAbsoluteUri)
+        {
+            // Compatibility with service calls saved before webhook support.
+            if (string.IsNullOrWhiteSpace(token) || !Uri.TryCreate(server?.TrimEnd('/') + "/", UriKind.Absolute, out var url)
+            || url.Scheme is not ("http" or "https") || url.UserInfo.Length != 0 || url.Query.Length != 0 || url.Fragment.Length != 0)
+                throw new InvalidOperationException("HASS_URL / HASS_TOKEN");
+            request.RequestUri = new Uri(url, path);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
         request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
         response.EnsureSuccessStatusCode();

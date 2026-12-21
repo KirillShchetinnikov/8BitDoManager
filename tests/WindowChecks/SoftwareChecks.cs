@@ -14,6 +14,12 @@ internal static partial class Program
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
+            if (request.RequestUri?.AbsolutePath == "/api/webhook/desk_1")
+            {
+                Verify(request.Method == HttpMethod.Post && request.Headers.Authorization == null &&
+                    await request.Content!.ReadAsStringAsync(token) == (Calls == 2 ? "{}" : "{\"a\":1}"), "Webhook POST");
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
             Verify(request.Method == HttpMethod.Post && request.RequestUri?.AbsoluteUri ==
                 "https://example.invalid/ha/api/services/light/toggle" &&
                 request.Headers.Authorization?.ToString() == "Bearer test" &&
@@ -45,7 +51,7 @@ internal static partial class Program
                 new(ActionKind.Macro, "Repeat 0\nKeys A"), new(ActionKind.Macro, "Repeat 2"),
                 new(ActionKind.Macro, "Text A\nIfApp a.exe"), new(ActionKind.Macro, "IfApp x\nText B"),
                 new(ActionKind.Repeat, "3"), new(ActionKind.IfApp, "test.exe"),
-                new(ActionKind.Keys, "Ctrl+bad"), new(ActionKind.Home, "../test {}"), new(ActionKind.Site, "file:///test"),
+                new(ActionKind.Keys, "Ctrl+bad"), new(ActionKind.Home, "../test {}"), new(ActionKind.Home, "https://host/api/webhook/../bad"), new(ActionKind.Site, "file:///test"),
                 new(ActionKind.Profile, "unknown"), new(ActionKind.Macro, "Text A\nWait -1"), new(ActionKind.Macro, "Macro Text test")
             })
             {
@@ -138,7 +144,10 @@ internal static partial class Program
             using var handler = new HomeHandler();
             using var client = new HttpClient(handler);
             await ActionRunner.CallServiceAsync(client, home, "https://example.invalid/ha", "test", default);
-            Verify(handler.Calls == 1, "single request without a live Home Assistant connection");
+            const string hook = "https://example.invalid/api/webhook/desk_1";
+            await ActionRunner.CallServiceAsync(client, new(ActionKind.Home, hook), null, null, default);
+            await ActionRunner.CallServiceAsync(client, new(ActionKind.Home, hook + " {\"a\":1}"), null, "secret", default);
+            Verify(handler.Calls == 3, "one request per Home action");
             Verify(SystemAudio.Next(["a","b","c"], "c", false) == "a" &&
                 SystemAudio.Next(["a","b","c"], "a", true) == "c", "cycle playback and capture endpoints");
             bool muted = false;

@@ -41,6 +41,17 @@ internal sealed record SoftwareAction(ActionKind Kind, string Value)
     internal (string Path, string Json) Service()
     {
         var parts = Value.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (Uri.TryCreate(parts[0], UriKind.Absolute, out var hook))
+        {
+            if (hook.Scheme is not ("http" or "https") || hook.UserInfo.Length != 0 ||
+                hook.Query.Length != 0 || hook.Fragment.Length != 0 ||
+                !Regex.IsMatch(hook.AbsolutePath, @"/api/webhook/[A-Za-z0-9_-]+\z"))
+                throw new InvalidDataException("https://host/api/webhook/ID");
+            var body = parts.Length == 2 ? parts[1] : "{}";
+            using var payload = JsonDocument.Parse(body);
+            if (payload.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("JSON object");
+            return (hook.AbsoluteUri, body);
+        }
         if (parts.Length != 2 || !Regex.IsMatch(parts[0], @"\A[a-z0-9_]+\.[a-z0-9_]+\z"))
             throw new InvalidDataException("light.toggle {\"entity_id\":\"light.desk\"}");
         using var data = JsonDocument.Parse(parts[1]);

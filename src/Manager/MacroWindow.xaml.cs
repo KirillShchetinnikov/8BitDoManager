@@ -130,7 +130,7 @@ public partial class MacroWindow : Window
             ActionKind.Keys => "Ctrl+Shift+A",
             ActionKind.Wait => T("Пауза в миллисекундах", "Delay in milliseconds"),
             ActionKind.Command => T("Только доверенные команды cmd.exe", "Only trusted cmd.exe commands"),
-            ActionKind.Home => "light.toggle {\"entity_id\":\"light.desk\"}",
+            ActionKind.Home => "https://host/api/webhook/ID",
             ActionKind.Site => "https://example.org",
             ActionKind.App or ActionKind.Open => T("Полный путь", "Full path"),
             _ => ""

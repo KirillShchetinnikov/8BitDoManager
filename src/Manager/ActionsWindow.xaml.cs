@@ -286,7 +286,7 @@ public partial class ActionsWindow : Window
             ActionKind.Text => T("Текст хранится в JSON. Не вводите пароли.", "Text is stored in JSON. Do not enter passwords."),
             ActionKind.Profile => T("Смена программного профиля без записи в клавиатуру.", "Switches the software profile without changing the keyboard."),
             ActionKind.Macro => T("Одна команда на строку. Пример", "One step per line. Example") + "\nKeys Ctrl+C\nWait 200\nKeys Ctrl+V",
-            ActionKind.Home => "HASS_URL + HASS_TOKEN\nlight.toggle {\"entity_id\":\"light.desk\"}",
+            ActionKind.Home => T("URL вебхука и необязательный JSON. Адрес хранится открыто.", "Webhook URL and optional JSON. URL stored in plain text.") + "\nhttps://host/api/webhook/ID {\"button\":\"A\"}",
             _ => ""
         };
     }
