@@ -1,6 +1,6 @@
-# 8BitDo Manager 1.0.0-rc.1
+# 8BitDo Manager 1.0.0
 
-Менеджер клавиатуры 8BitDo Retro 108 для Windows 10 x64 (17763 и выше) и Windows 11 x64. Это кандидат на выпуск. [Проверки и ограничения](docs/RELEASE.md).
+Менеджер клавиатуры 8BitDo Retro 108 для Windows 10 x64 (17763 и выше) и Windows 11 x64. Стабильная локальная сборка. [Проверки и ограничения](docs/RELEASE.md).
 
 ![Редактор клавиатуры в тёмной теме](docs/screenshots/keyboard-dark.png)
 
