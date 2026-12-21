@@ -10,7 +10,28 @@ internal static partial class Program
         var input = new KeyLighting(null) { Foreground = false };
         var device = new HidDevice(@"\\?\hid#vid_2dc8&pid_5209&mi_02#test", 0x2dc8, 0x5209, 0x114, 140, 1, 33, 33);
         var window = new Window();
-        Verify(input.Enable(new WindowInteropHelper(window).EnsureHandle(), device, true), "background Raw Input registration");
+        var handle = new WindowInteropHelper(window).EnsureHandle();
+        Verify(input.Enable(handle, device, testKeys: true), "diagnostic Raw Input registration");
+        var test = new KeyTest();
+        double time = 0;
+        input.Observed += (scan, flags, vk) => test.Input(KeyLighting.Usage(scan, flags, vk), scan, flags, vk, time++);
+        input.MediaKey += (id, down) => test.Input(id, 0, (ushort)(down ? 0 : 1), 0, time++);
+        input.Dispatch(30, 0, 65);
+        input.Dispatch(0, 1, 0x2C);
+        Verify(test.Seen.SetEquals([70]) && test.Held.Count == 0 && test.Last.Contains("VK 2C"),
+            "late Print Screen break counts without background letters or a stuck key");
+        input.DispatchMedia(1, 2, [0xE2]);
+        input.DispatchMedia(1, 2, [0xE2]);
+        input.DispatchMedia(1, 3, [0xE9]);
+        Verify(test.Held.SetEquals([RetroLayout.Mute]) && time == 2, "mute isolated from wheel and repeated reports");
+        input.DispatchMedia(1, 2, []);
+        input.DispatchMedia(1, 2, [0x192]);
+        input.DispatchMedia(1, 2, []);
+        Verify(test.Seen.SetEquals([70, RetroLayout.Mute, RetroLayout.Calculator]) &&
+            test.Last.Contains("0192") && test.Held.Count == 0 && test.Peak == 1, "Consumer HID calculator and release");
+        Verify(KeyLighting.Usage(0, 0, 0xAD) == RetroLayout.Mute &&
+            KeyLighting.Usage(0, 0, 0xB7) == RetroLayout.Calculator, "media virtual keys with zero scan codes");
+        Verify(input.Enable(handle, device, true), "background Raw Input registration");
         List<ButtonGesture> results = [];
         var detector = new Presses(_ => true, results.Add);
         long now = 0;

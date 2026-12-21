@@ -107,16 +107,24 @@ public partial class MainWindow : Window
     {
         bool ready = !busy && !MultipleKeyboards && !lifetime.IsCancellationRequested && device != null &&
             (bluetooth != null || state != null);
-        bool canTest = ready && IsActive && Diagnostics.Visibility == Visibility.Visible;
-        if (!canTest) testing = false;
-        if (!testing) test.Pause();
+        bool onTestPage = ready && Diagnostics.Visibility == Visibility.Visible;
+        if (!onTestPage || IsActive) finishTest.Stop();
+        else if (testing)
+        {
+            finishUntil = Environment.TickCount64 + (long)finishTest.Interval.TotalMilliseconds;
+            finishTest.Start();
+        }
+        if (!onTestPage || !IsActive) testing = false;
+        bool diagnosticsActive = testing || finishTest.IsEnabled;
+        if (!diagnosticsActive) test.Pause();
         TestToggle.IsEnabled = ready;
         bool active = testing || ready && IsActive && LayoutView.Visibility == Visibility.Visible;
-        bool background = ready && runActions && !editingActions && !testing;
+        bool background = ready && runActions && !editingActions && !diagnosticsActive;
         InputSource.Foreground = active;
         if (!active) LayoutView.ReleaseKeys();
-        if (!active && !background) InputSource.Disable();
-        bool available = (active || background) && InputSource.Enable(new WindowInteropHelper(this).Handle, device!, background);
+        bool needsInput = active || background || diagnosticsActive;
+        if (!needsInput) InputSource.Disable();
+        bool available = needsInput && InputSource.Enable(new WindowInteropHelper(this).Handle, device!, background, diagnosticsActive);
         if (testing && !available) { testing = false; TestToggle.IsEnabled = false; }
         RenderTest();
         UpdateActions(background && available);

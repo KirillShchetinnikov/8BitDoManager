@@ -27,20 +27,26 @@ internal sealed class KeyTest
     internal bool Input(int id, ushort scan, ushort flags, ushort vk, double now)
     {
         bool down = (flags & 1) == 0;
-        if (down ? !Held.Add(id) : !Held.Remove(id)) return false;
+        // Print Screen can send only a break. Do not invent a press or a held key.
+        if (down ? !Held.Add(id) : !Held.Remove(id) && id != 70) return false;
+        Seen.Add(id);
         if (down)
         {
-            Seen.Add(id);
             if (released.TryGetValue(id, out double up) && now - up is >= 0 and < 20)
                 Bounce[id] = Bounce.GetValueOrDefault(id) + 1;
             Peak = Math.Max(Peak, Held.Count);
         }
-        else released[id] = now;
+        else if (!KeyLighting.Special(id)) released[id] = now;
         Interval = now - previous;
         previous = now;
         string prefix = (flags & 4) != 0 ? "E1 " : (flags & 2) != 0 ? "E0 " : "";
         int usage = KeyLighting.Usage(scan, flags, vk);
         string hid = usage is > 0 and < 256 ? $"   HID {usage:X2}" : "";
+        if (vk == 0 && id is RetroLayout.Mute or RetroLayout.Calculator)
+        {
+            Last = $"{(down ? "↓" : "↑")} {Name(id)}   HID 0C / {(id == RetroLayout.Mute ? "00E2" : "0192")}";
+            return true;
+        }
         Last = $"{(down ? "↓" : "↑")} {Name(id)}   VK {vk:X2}   Scan {prefix}{scan:X2}{hid}";
         return true;
     }
@@ -56,6 +62,9 @@ public partial class MainWindow
     private KeyTest test = new();
     private readonly Dictionary<int, Border> tiles = [];
     private bool testing;
+    // Allow only the system key that may arrive after Calculator or the screenshot UI takes focus.
+    private readonly System.Windows.Threading.DispatcherTimer finishTest = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private long finishUntil;
     private Dictionary<int, int> testRoutes = [];
 
     private void SetupTest()
@@ -76,6 +85,8 @@ public partial class MainWindow
             TestBoard.Children.Add(tile);
             tiles.Add(cap.Id, tile);
         }
+        finishTest.Tick += (_, _) => { finishTest.Stop(); UpdateLighting(); };
+        Closed += (_, _) => finishTest.Stop();
         TestToggle.Click += (_, _) =>
         {
             testing = !testing;
@@ -98,16 +109,24 @@ public partial class MainWindow
             }
             e.Handled = true;
         };
+        InputSource.MediaKey += (id, down) => Observe(id, 0, (ushort)(down ? 0 : 1), 0);
         InputSource.Observed += (scan, flags, vk) =>
         {
-            if (!testing || !IsActive) return;
             int id = KeyLighting.Usage(scan, flags, vk);
             if (vk is >= 0x7C and <= 0x87 && testRoutes.TryGetValue(vk - 0x70 + 1, out int slot))
                 id = Keys108.Buttons[slot - 13];
             if (id == 0) id = 512 + vk;
-            if (test.Input(id, scan, flags, vk, Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency))
-                RenderTest();
+            Observe(id, scan, flags, vk);
         };
+
+        void Observe(int id, ushort scan, ushort flags, ushort vk)
+        {
+            bool finishing = finishTest.IsEnabled && Environment.TickCount64 <= finishUntil && KeyLighting.Special(id);
+            if (!finishing && (!testing || !IsActive)) return;
+            if (!test.Input(id, scan, flags, vk, Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency)) return;
+            if (finishing) test.Pause();
+            RenderTest();
+        }
     }
 
     private void RenderTest()

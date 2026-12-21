@@ -5,7 +5,7 @@ using System.Text;
 namespace BitDo.Manager;
 
 // Windows permits one registration per usage in a process. Share it with the editor.
-internal sealed class KeyLighting(KeyboardView? view)
+internal sealed partial class KeyLighting(KeyboardView? view)
 {
     internal event Action<int, bool>? FunctionKey, OrdinaryKey;
     internal event Action<ushort, ushort, ushort>? Observed;
@@ -14,18 +14,20 @@ internal sealed class KeyLighting(KeyboardView? view)
     internal event Action<string>? WheelReport;
     private bool consumer;
     private bool sink;
+    private bool diagnostic;
     private nint target;
     private nint source;
     private HidDevice? keyboard;
 
-    internal bool Enable(nint hwnd, HidDevice device, bool background = false)
+    internal bool Enable(nint hwnd, HidDevice device, bool background = false, bool testKeys = false)
     {
-        if (hwnd == target && keyboard == device && sink == background) return true;
+        if (hwnd == target && keyboard == device && sink == background && diagnostic == testKeys) return true;
         if (target != 0) Disable();
         sink = background;
-        var registration = new Device { Page = 1, Usage = 6, Window = hwnd, Flags = background ? 0x100u : 0 };
+        diagnostic = testKeys;
+        var registration = new Device { Page = 1, Usage = 6, Window = hwnd, Flags = background || testKeys ? 0x100u : 0 };
         if (!RegisterRawInputDevices(ref registration, 1, (uint)Marshal.SizeOf<Device>())) return false;
-        if (background)
+        if (background || testKeys)
         {
             var media = new Device { Page = 12, Usage = 1, Window = hwnd, Flags = 0x100 };
             consumer = RegisterRawInputDevices(ref media, 1, (uint)Marshal.SizeOf<Device>());
@@ -48,6 +50,8 @@ internal sealed class KeyLighting(KeyboardView? view)
             RegisterRawInputDevices(ref media, 1, (uint)Marshal.SizeOf<Device>());
             consumer = false;
         }
+        mediaState.Clear();
+        diagnostic = false;
         target = source = 0;
         keyboard = null;
         view?.ReleaseKeys();
@@ -63,11 +67,7 @@ internal sealed class KeyLighting(KeyboardView? view)
             var bytes = new byte[info.Size];
             uint length = info.Size;
             if (GetPacket(input, 0x10000003, bytes, ref length, header) == info.Size)
-            {
-                var report = bytes.AsSpan((int)header + 8);
-                if (report.Length > 1 && report[1..].ContainsAnyExcept((byte)0))
-                    WheelReport?.Invoke("Consumer HID · " + Convert.ToHexString(report[..Math.Min(16, report.Length)]));
-            }
+                ReadMedia(info.Device, bytes.AsSpan((int)header));
             return;
         }
         uint size = (uint)Marshal.SizeOf<KeyboardPacket>();
@@ -75,7 +75,8 @@ internal sealed class KeyLighting(KeyboardView? view)
         uint read = GetRawInputData(input, ridInput, out var packet, ref size, (uint)Marshal.SizeOf<Header>());
         if (read != Marshal.SizeOf<KeyboardPacket>() || packet.Info.Type != 1 || packet.Info.Device == 0 ||
             packet.VirtualKey == 255) return;
-        if (!Foreground && !Layers && packet.VirtualKey is not (>= 0x7C and <= 0x85 or 0xAE or 0xAF)) return;
+        if (!Foreground && diagnostic && !Special(Usage(packet.Scan, packet.Flags, packet.VirtualKey))) return;
+        if (!Foreground && !diagnostic && !Layers && packet.VirtualKey is not (>= 0x7C and <= 0x85 or 0xAE or 0xAF)) return;
         if (packet.Info.Device != source)
         {
             if (!Matches(packet.Info.Device)) return;
@@ -107,11 +108,9 @@ internal sealed class KeyLighting(KeyboardView? view)
             FunctionKey?.Invoke(virtualKey - 0x70 + 1, (flags & 1) == 0);
         else if (sink && Layers && keyboard != null && Usage(scan, flags, virtualKey) is > 0 and < 224 and var usage)
             OrdinaryKey?.Invoke(usage, (flags & 1) == 0);
-        if (Foreground)
-        {
+        if (Foreground || diagnostic && Special(Usage(scan, flags, virtualKey)))
             Observed?.Invoke(scan, flags, virtualKey);
-            Show(scan, flags, virtualKey);
-        }
+        if (Foreground && !diagnostic) Show(scan, flags, virtualKey);
     }
 
     internal void Show(ushort scan, ushort flags, ushort virtualKey)
@@ -131,8 +130,13 @@ internal sealed class KeyLighting(KeyboardView? view)
         90, 91, 98, 99, 0, 0, 0, 68, 69
     ];
 
+    internal static bool Special(int id) => id is 70 or RetroLayout.Mute or RetroLayout.Calculator;
+
     internal static int Usage(int scan, int flags, int virtualKey)
     {
+        if (virtualKey == 0x2C) return 70; // VK_SNAPSHOT may arrive without E0.
+        if (virtualKey == 0xAD) return RetroLayout.Mute;
+        if (virtualKey == 0xB7) return RetroLayout.Calculator;
         if (virtualKey is >= 0x7C and <= 0x87) return virtualKey - 0x7C + 104;
         if (virtualKey == 0x13) return 72; // Pause shares a make code with Num Lock
         if ((flags & 4) != 0) return 0; // E1 prefix
