@@ -61,9 +61,9 @@ internal static partial class Program
             view.Choices.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         }
-        string? SuperAHint()
+        string? Hint(byte key)
         {
-            var panel = (DockPanel)((Border)window.DraftItems.Children[view.Changes.Keys.ToList().IndexOf(Keys108.SuperA)]).Child;
+            var panel = (DockPanel)((Border)window.DraftItems.Children[view.Changes.Keys.ToList().IndexOf(key)]).Child;
             return (string?)((Button)panel.Children[1]).ToolTip;
         }
         await window.LoadAsync(true);
@@ -99,10 +99,23 @@ internal static partial class Program
         Verify(view.Keys.Values.All(k => !k.Held) && KeyLighting.Usage(0x1D, 2, 0) == 228 &&
             KeyLighting.Usage(0x48, 0, 0) == 96 && KeyLighting.Usage(0x48, 2, 0) == 82 &&
             KeyLighting.Usage(0xFF, 0, 0) == 0, "focus loss clears keys and extended codes stay distinct");
+        Pick(232, "F24");
+        Pick(235, "F14");
+        Pick(40, "F15");
+        Pick(88, "F16");
+        Verify(Hint(232) == "Super B · Не назначено → F24" && Hint(235) == "K8 · Не назначено → F14" &&
+            Hint(40) == "Enter · По умолчанию → F15" && Hint(88) == "Num Enter · По умолчанию → F16",
+            "independent draft hints for Super B, external keys and the two Enter keys");
+        Pick(41, "F13");
+        Pick(41, "Esc");
+        Pick(72, "Pause");
+        Verify(view.Changes.Count == 4 && !view.Undo.IsEnabled && reads == 1,
+            "restoring default Esc and Pause does not create a mapping");
+        Click(window.ClearDraft);
         Pick(233, "F13");
         Verify(view.SuperA is { HasChange: true, Before: null } trial && trial.Device == device &&
             trial.Expected.Assignments.SequenceEqual([new Assignment(233, 7, 0x6800)]) &&
-            SuperAHint() == "Super A · Не назначено → F13", "Russian Super A preview starts from an empty button");
+            Hint(233) == "Super A · Не назначено → F13", "Russian Super A preview starts from an empty button");
         Pick(233, "Ctrl+C");
         Pick(232, "Ctrl+V");
         Pick(240, "F13");
@@ -161,6 +174,9 @@ internal static partial class Program
         Click(view.Keys[RetroLayout.Fn]);
         Verify(!view.Choose.IsEnabled, "fixed control cannot be remapped");
         Pick(4, "Ctrl+X");
+        Verify(view.PlanFor(4) is { Before.Type: 12, After.Value: 0x1BE0 } ordinary &&
+            ordinary.Expected.Assignments[0] == state.Assignments[0] &&
+            Hint(4) == "A · Play / pause → L Ctrl + X", "ordinary key plans preserve Super A and show the original media action");
         await Shot("assignments", 1040, 685);
         int beforePreview = reads;
         Pick(233, "F13");
@@ -168,7 +184,7 @@ internal static partial class Program
         Verify(plan.Before == new Assignment(233, 7, 0x06E0) && plan.Expected.Profile == "Work" &&
             plan.Expected.Locks == 5 && plan.Expected.Assignments.SequenceEqual(
                 [new Assignment(233, 7, 0x6800), new Assignment(4, 12, 0xCD)]) &&
-            SuperAHint() == "Super A · L Ctrl + C → F13" && state.Assignments[0] == plan.Before &&
+            Hint(233) == "Super A · L Ctrl + C → F13" && state.Assignments[0] == plan.Before &&
             state.Responses.SequenceEqual(Sample(true).Responses), "English preview preserves ordinary A, locks, name and reports");
         var simulated = new DraftSimulation(device);
         var isolated = new BackupHistory(Path.Combine(history.Folder, "Trial"));
@@ -184,7 +200,8 @@ internal static partial class Program
         devices = [];
         await window.LoadAsync(false);
         Verify(window.Keyboard.Opacity < 1, "disconnected illustration is dimmed");
-        Verify(!view.Choose.IsEnabled && view.Changes.Count == 0 && view.SuperA == null && view.Actual.Text == "No data" &&
+        Verify(!view.Choose.IsEnabled && view.Changes.Count == 0 && view.SuperA == null && view.PlanFor(4) == null &&
+            view.Actual.Text == "No data" &&
             !view.Keys[233].ToolTip.ToString()!.Contains("Ctrl"), "unplug clears mappings and draft");
         window.Close();
     }

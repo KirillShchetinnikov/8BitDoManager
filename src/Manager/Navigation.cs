@@ -101,9 +101,14 @@ public partial class MainWindow
             DockPanel.SetDock(cancel, Dock.Right);
             panel.Children.Add(cancel);
             string label = $"{Keys108.Name(id)} → {value.Shortcut}";
-            string detail = id == Keys108.SuperA && LayoutView.SuperA is { } plan &&
-                !plan.Original.MacroKeys.Contains(id)
-                ? $"{Keys108.Name(id)} · {ui.Describe(plan.Before)} → {ui.Describe(plan.After)}" : label;
+            string detail = label;
+            if (LayoutView.PlanFor(id) is { } plan && !plan.Original.MacroKeys.Contains(id))
+            {
+                string Describe(Assignment? assignment) => assignment == null && !Keys108.Buttons.Contains(id)
+                    ? T("По умолчанию", "Default") : ui.Describe(assignment);
+                if (plan.After == null) label = $"{Keys108.Name(id)} → {Describe(null)}";
+                detail = $"{Keys108.Name(id)} · {Describe(plan.Before)} → {Describe(plan.After)}";
+            }
             var select = new Button
             {
                 Style = (Style)Resources["SideButton"], Padding = new Thickness(2, 0, 2, 0),

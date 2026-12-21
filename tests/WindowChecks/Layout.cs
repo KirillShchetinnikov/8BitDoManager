@@ -33,5 +33,20 @@ internal static partial class Program
         Verify(draft.Update(device, Sample(false)) && draft.Changes.Count == 0, "changed profile clears draft");
         draft.Set(233, copy);
         Verify(draft.Update(device with { Path = "other" }, Sample(false)), "draft cannot cross devices");
+
+        draft.Update(device, state);
+        var f24 = DraftAction.Choices.Single(a => a.Shortcut == "F24");
+        foreach (var cap in all.Where(k => k.Editable)) draft.Set((byte)cap.Id, f24);
+        Verify(draft.Changes.Count == 111 && Keys108.Remappable.All(id =>
+            draft.PlanFor(id) is { HasChange: true } plan && plan.Key == id && plan.Device == device &&
+            plan.Before == state.Assignments.SingleOrDefault(a => a.Key == id) &&
+            plan.After == new Assignment(id, 7, 0x7300) && plan.Expected.Profile == state.Profile &&
+            plan.Expected.Locks == state.Locks && plan.Expected.Assignments.Single(a => a.Key == id) == plan.After &&
+            plan.Expected.Assignments.Where(a => a.Key != id).SequenceEqual(state.Assignments.Where(a => a.Key != id))),
+            "111 simultaneous draft changes each produce an isolated single-key plan");
+        draft.Update(device, state with { Assignments = [new(41, 7, 0x06E0)] });
+        draft.Set(41, DraftAction.Choices.Single(a => a.Shortcut == "Esc"));
+        Verify(draft.PlanFor(41) is { HasChange: true, After: null, Expected.Assignments.Count: 0 },
+            "Esc with an existing assignment returns to its default action");
     }
 }

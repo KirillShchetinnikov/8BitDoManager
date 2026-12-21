@@ -19,7 +19,8 @@ public partial class KeyboardView : UserControl
     private int selected = Keys108.SuperA;
     internal IReadOnlyDictionary<int, KeyButton> Keys => keys;
     internal IReadOnlyDictionary<byte, DraftAction> Changes => draft.Changes;
-    internal SuperAPlan? SuperA => state == null ? null : draft.SuperA;
+    internal KeyMappingPlan? PlanFor(byte key) => state == null ? null : draft.PlanFor(key);
+    internal KeyMappingPlan? SuperA => PlanFor(Keys108.SuperA);
     internal int Selected => selected;
     internal event Action? Changed;
 
@@ -120,7 +121,8 @@ public partial class KeyboardView : UserControl
             Actual.ToolTip = description;
             Choose.IsEnabled = cap.Editable && state != null;
             ChoiceIcon.Text = edit == null ? "\uE70F" : "\uE765";
-            ChoiceText.Text = !Choose.IsEnabled ? "—" : edit?.Title(ui) ?? T("Выбрать действие", "Choose action");
+            ChoiceText.Text = !Choose.IsEnabled ? "—" : PlanFor(code) is { After: null }
+                ? T("По умолчанию", "Default") : edit?.Title(ui) ?? T("Выбрать действие", "Choose action");
             ShortcutBox.Visibility = edit == null ? Visibility.Collapsed : Visibility.Visible;
             Shortcut.Text = edit?.Shortcut;
             Choose.ToolTip = ChoiceText.Text + (edit == null ? "" : " · " + edit.Shortcut);
@@ -175,7 +177,10 @@ public partial class KeyboardView : UserControl
         Changed?.Invoke();
     }
 
-    private void UndoSelected(object sender, RoutedEventArgs e) => Revert((byte)selected);
+    private void UndoSelected(object sender, RoutedEventArgs e)
+    {
+        if (keys[selected].Cap.Editable) Revert((byte)selected);
+    }
 
     internal void Revert(byte? code)
     {

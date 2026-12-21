@@ -27,9 +27,9 @@ internal sealed class KeyboardDraft
     private readonly Dictionary<byte, DraftAction> changes = [];
     internal IReadOnlyDictionary<byte, DraftAction> Changes => changes;
 
-    internal SuperAPlan? SuperA => device != null && original != null &&
-        changes.TryGetValue(Keys108.SuperA, out var action)
-        ? new(device, original, action.Usage) : null;
+    // A trial always starts from the last reading, never from another draft entry.
+    internal KeyMappingPlan? PlanFor(byte key) => device != null && original != null &&
+        changes.TryGetValue(key, out var action) ? new(device, original, key, action.Usage) : null;
 
     // Keep edits across a refresh of the same settings, including a change in battery level.
     internal bool Update(HidDevice? source, KeyboardState? state)
@@ -46,10 +46,9 @@ internal sealed class KeyboardDraft
 
     internal void Set(byte key, DraftAction? value)
     {
-        if (original == null || !Keys108.IsKnown(key)) return;
-        var assignment = original.Assignments.FirstOrDefault(a => a.Key == key);
-        if (value == null || assignment is { Type: 7 } && assignment.Value == value.Usage &&
-            !original.MacroKeys.Contains(key))
+        if (original == null || device == null || !Keys108.IsKnown(key)) return;
+        if (value == null || !original.MacroKeys.Contains(key) &&
+            !new KeyMappingPlan(device, original, key, value.Usage).HasChange)
             changes.Remove(key);
         else
             changes[key] = value;
