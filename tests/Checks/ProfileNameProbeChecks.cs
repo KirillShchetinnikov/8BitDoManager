@@ -172,7 +172,7 @@ internal static partial class Offline
             Check(await setup.RunAsync(simple, Yes) == NameResult.Applied && naming.Sent == 1 &&
                 factory.SuperA == null, "one short name on factory state, Super A still blank");
             using var mapping = new ProbeHid(factory);
-            var trial = new SuperAProbe(Usb, () => factory.Devices, mapping, new BackupHistory(Path.GetDirectoryName(pending)!));
+            var trial = new KeyProbe(Usb, () => factory.Devices, mapping, new BackupHistory(Path.GetDirectoryName(pending)!));
             bool paused = false;
             Check(await trial.RunAsync(false, _ => true, () => paused = factory.Name == "Работа" && factory.SuperA == F13)
                 == TrialResult.Restored && paused && factory.Name == "Работа" && factory.SuperA == null &&

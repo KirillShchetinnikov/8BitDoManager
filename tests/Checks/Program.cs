@@ -39,7 +39,7 @@ if (args is ["--profile-name-plan", _, ..] && args.Length <= 3)
 if (args is ["--super-a-usb" or "--super-a-restore"])
 {
 #if SUPER_A_USB_PROBE
-    Environment.ExitCode = await SuperAConsole.RunAsync(args[0] == "--super-a-restore");
+    Environment.ExitCode = await KeyConsole.RunAsync(args[0] == "--super-a-restore");
 #else
     Console.Error.WriteLine("Аппаратная проба отключена в обычной сборке. Для автономной проверки используйте --super-a.");
     Environment.ExitCode = 2;
@@ -49,11 +49,48 @@ if (args is ["--super-a-usb" or "--super-a-restore"])
 
 if (args is ["--super-a-plan", var path])
 {
-    try { Console.WriteLine(SuperAProtocol.Describe(await BackupFile.OpenAsync(path))); }
+    try { Console.WriteLine(KeyProtocol.SuperA.Describe(await BackupFile.OpenAsync(path))); }
     catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
     {
         Console.Error.WriteLine($"Не удалось проверить копию. {ex.Message}");
         Environment.ExitCode = 1;
+    }
+    return;
+}
+
+if (args is ["--key-list"])
+{
+    foreach (var id in Keys108.Buttons.Concat(Keys108.Remappable.Except(Keys108.Buttons)))
+        Console.WriteLine($"0x{id:X2}  {Keys108.Name(id)}");
+    return;
+}
+
+if (args is ["--key-plan" or "--key-verify", _, _, ..] && args.Length <= 4 ||
+    args is ["--key-usb" or "--key-restore", _, ..] && args.Length <= 3)
+{
+    bool hasFile = args[0] is "--key-plan" or "--key-verify";
+    try
+    {
+        var target = KeyProtocol.Parse(args[1], args.Length == (hasFile ? 4 : 3) ? args[^1] : "F13");
+        if (args[0] == "--key-plan")
+        {
+            var backup = await BackupFile.OpenAsync(args[2]);
+            Console.WriteLine("Автономная проверка копии. Устройство не открывается.");
+            Console.WriteLine(target.Describe(backup));
+            if (target.BlockReason(backup) != null) Environment.ExitCode = 1;
+            return;
+        }
+#if KEY_USB_PROBE
+        Environment.ExitCode = await KeyConsole.RunAsync(args[0] == "--key-restore", target, hasFile ? args[2] : null);
+#else
+        Console.Error.WriteLine("Аппаратная проба отключена. Для проверки копии используйте --key-plan.");
+        Environment.ExitCode = 2;
+#endif
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        Environment.ExitCode = ex is ArgumentException ? 2 : 1;
     }
     return;
 }
@@ -100,6 +137,7 @@ if (args is ["--discover"] or ["--read"])
 if (args.Length == 0) await Offline.RunAsync();
 else
 {
-    Console.Error.WriteLine("Для автономной проверки укажите --super-a, --super-a-plan <копия>, --profile-name или --profile-name-plan <профиль> [копия].");
+    Console.Error.WriteLine("Для автономной проверки укажите --keys, --key-list, --key-plan <клавиша> <копия> [F13–F24],");
+    Console.Error.WriteLine("--super-a, --super-a-plan <копия>, --profile-name или --profile-name-plan <профиль> [копия].");
     Environment.ExitCode = 2;
 }

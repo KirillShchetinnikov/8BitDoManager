@@ -11,13 +11,15 @@ internal static partial class Offline
         private bool ack;
         internal bool LoseAck;
         internal bool KeepZeroType;
+        internal List<byte> ChangedKeys { get; } = [];
         internal List<Assignment?> Changes { get; } = [];
 
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> packet, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
             var bytes = packet.Span;
-            if (bytes is [0x52, 0xFA, 3, 12, 0, 0xAA, 9, 0x71, 233, ..] && bytes.Length == 33 &&
+            if (bytes is [0x52, 0xFA, 3, 12, 0, 0xAA, 9, 0x71, _, ..] && bytes.Length == 33 &&
+                bytes[8] == keyboard.TrialKey &&
                 !bytes[14..].ContainsAnyExcept((byte)0))
             {
                 var slot = bytes.Slice(9, 8).ToArray();
@@ -26,9 +28,11 @@ internal static partial class Offline
                     Array.Clear(slot);
                     if (KeepZeroType) slot[0] = 7;
                 }
-                keyboard.SuperA = slot.All(b => b == 0) ? null :
+                var value = slot.All(b => b == 0) ? null :
                     new Assignment(bytes[8], slot[0], BinaryPrimitives.ReadUInt32LittleEndian(slot.AsSpan(1)));
-                Changes.Add(keyboard.SuperA);
+                keyboard.SetSlot(bytes[8], value);
+                ChangedKeys.Add(bytes[8]);
+                Changes.Add(value);
                 ack = true;
                 return ValueTask.CompletedTask;
             }
@@ -63,7 +67,7 @@ internal static partial class Offline
         var keyboard = new SimulatedKeyboard();
         using var wire = new ProbeHid(keyboard);
         var files = history();
-        SuperAProbe Start() => new(Usb, () => keyboard.Devices, wire, files);
+        KeyProbe Start() => new(Usb, () => keyboard.Devices, wire, files);
         Check(await Start().RunAsync(false, _ => false, Never) == TrialResult.ViewOnly &&
             !Directory.Exists(files.Folder) && wire.Changes.Count == 0, "declining a probe creates no files or commands");
         keyboard.Devices = [Usb, Usb with { Path = Usb.Path + "2" }];
@@ -73,7 +77,7 @@ internal static partial class Offline
         var competing = history();
         var pending = Path.Combine(competing.Folder, "SuperA.pending");
         await ExpectAsync<IOException>("another probe takes ownership during confirmation",
-            () => new SuperAProbe(Usb, () => keyboard.Devices, wire, competing).RunAsync(false, _ =>
+            () => new KeyProbe(Usb, () => keyboard.Devices, wire, competing).RunAsync(false, _ =>
             {
                 Directory.CreateDirectory(competing.Folder);
                 File.WriteAllText(pending, "other");
@@ -106,7 +110,7 @@ internal static partial class Offline
             () => Start().RunAsync(false, Yes, Never));
         var other = Usb with { Path = Usb.Path + "other" };
         await ExpectAsync<InvalidDataException>("recovery is tied to the original USB path",
-            () => new SuperAProbe(other, () => [other], wire, files).RunAsync(true, Yes, Never));
+            () => new KeyProbe(other, () => [other], wire, files).RunAsync(true, Yes, Never));
         keyboard.Flags ^= 1;
         await ExpectAsync<InvalidDataException>("recovery refuses a different profile",
             () => Start().RunAsync(true, Yes, Never));

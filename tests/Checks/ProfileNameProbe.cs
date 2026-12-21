@@ -52,12 +52,12 @@ internal sealed class ProfileNameProbe(HidDevice device, Func<IReadOnlyList<HidD
     {
         var pending = Path.Combine(history.Folder, "..", "SuperA", "SuperA.pending");
         if (File.Exists(pending))
-            throw new InvalidOperationException("Сначала завершите возврат Super A.");
+            throw new InvalidOperationException("Сначала завершите возврат исходного назначения клавиши.");
     }
 
     private void EnsureDevice()
     {
-        if (SuperAProbe.Select(discover()) != device)
+        if (KeyProbe.Select(discover()) != device)
             throw new IOException("Изменилось подключение Retro 108.");
     }
 

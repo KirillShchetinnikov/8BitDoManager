@@ -59,6 +59,7 @@ internal static partial class Offline
                     .RunAsync() == TrialResult.ViewOnly && unsafeKey.Attempts.Count == 0,
                     "refuse an original slot that would clear or merge on recovery");
             }
+            await CheckKeyProbesAsync(History);
         }
         finally { temp.Delete(true); }
     }

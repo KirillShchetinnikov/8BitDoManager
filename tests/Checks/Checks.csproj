@@ -2,16 +2,26 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(ProfileNameUsbProbe)' == 'true' and '$(SuperAUsbProbe)' != 'true'">
+  <PropertyGroup Condition="'$(ProfileNameUsbProbe)' == 'true' and '$(SuperAUsbProbe)' != 'true' and '$(KeyUsbProbe)' != 'true'">
     <DefineConstants>$(DefineConstants);PROFILE_NAME_USB_PROBE</DefineConstants>
     <OutputPath>bin/ProfileNameProbe/$(Configuration)/</OutputPath>
     <IntermediateOutputPath>obj/ProfileNameProbe/$(Configuration)/</IntermediateOutputPath>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(SuperAUsbProbe)' == 'true'">
+  <PropertyGroup Condition="'$(SuperAUsbProbe)' == 'true' and '$(ProfileNameUsbProbe)' != 'true' and '$(KeyUsbProbe)' != 'true'">
     <DefineConstants>$(DefineConstants);SUPER_A_USB_PROBE</DefineConstants>
     <OutputPath>bin/UsbProbe/$(Configuration)/</OutputPath>
     <IntermediateOutputPath>obj/UsbProbe/$(Configuration)/</IntermediateOutputPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KeyUsbProbe)' == 'true' and '$(SuperAUsbProbe)' != 'true' and '$(ProfileNameUsbProbe)' != 'true'">
+    <DefineConstants>$(DefineConstants);KEY_USB_PROBE</DefineConstants>
+    <OutputPath>bin/KeyUsbProbe/$(Configuration)/</OutputPath>
+    <IntermediateOutputPath>obj/KeyUsbProbe/$(Configuration)/</IntermediateOutputPath>
+  </PropertyGroup>
+  <Target Name="CheckProbeMode" BeforeTargets="PrepareForBuild"
+          Condition="('$(KeyUsbProbe)' == 'true' and ('$(SuperAUsbProbe)' == 'true' or '$(ProfileNameUsbProbe)' == 'true')) or
+                     ('$(SuperAUsbProbe)' == 'true' and '$(ProfileNameUsbProbe)' == 'true')">
+    <Error Text="Выберите только один режим аппаратной проверки." />
+  </Target>
   <ItemGroup>
     <ProjectReference Include="../../src/Devices/Devices.csproj" />
   </ItemGroup>

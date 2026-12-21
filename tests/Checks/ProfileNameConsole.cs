@@ -28,7 +28,7 @@ internal static class ProfileNameConsole
         {
             string file = Path.GetFullPath(path);
             _ = await LocalProfiles.OpenFileAsync(file);
-            var device = SuperAProbe.Select(WindowsHid.Discover());
+            var device = KeyProbe.Select(WindowsHid.Discover());
             using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
             probe = new(device, WindowsHid.Discover, stream, history);
             var result = await probe.RunAsync(file, verifyOnly ? null : Confirm);
