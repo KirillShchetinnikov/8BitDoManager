@@ -2,11 +2,53 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using Drawing = System.Drawing;
 
 namespace BitDo.Manager;
 
 public partial class MainWindow
 {
+    // The notification area uses WinForms. Resolve the same WPF palette on each repaint.
+    private sealed class TrayRenderer(MainWindow window) : Forms.ToolStripRenderer
+    {
+        private Drawing.Color Color(string name)
+        {
+            var c = ((System.Windows.Media.SolidColorBrush)window.FindResource(name)).Color;
+            return Drawing.Color.FromArgb(c.R, c.G, c.B);
+        }
+
+        protected override void OnRenderToolStripBackground(Forms.ToolStripRenderEventArgs e) =>
+            e.Graphics.Clear(Color("Card"));
+
+        protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected) return;
+            using var brush = new Drawing.SolidBrush(Color("Tint"));
+            e.Graphics.FillRectangle(brush, 0, 0, e.Item.Width, e.Item.Height);
+        }
+
+        protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = Color(e.Item.Enabled ? "Ink" : "Muted");
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e)
+        {
+            using var pen = new Drawing.Pen(Color("Accent"), 2);
+            var r = e.ImageRectangle;
+            e.Graphics.DrawLines(pen, new Drawing.Point[] { new(r.Left + 2, r.Top + r.Height / 2),
+                new(r.Left + r.Width / 3, r.Bottom - 3), new(r.Right - 2, r.Top + 2) });
+        }
+
+        protected override void OnRenderSeparator(Forms.ToolStripSeparatorRenderEventArgs e)
+        {
+            using var pen = new Drawing.Pen(Color("Line"));
+            int y = e.Item.Height / 2;
+            e.Graphics.DrawLine(pen, 6, y, e.Item.Width - 6, y);
+        }
+    }
+
     private Forms.NotifyIcon? tray;
     private readonly DispatcherTimer foregroundTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private uint? lastPid;
@@ -81,7 +123,7 @@ public partial class MainWindow
         if (actions && settings.Apps.Length > 0) foregroundTimer.Start();
         bool macros = actions && settings.Rules.Any(r => r.Action.Kind == ActionKind.Macro);
         if (batteryLog == null && settings.Profiles.Length < 2 && !macros) return;
-        var menu = new Forms.ContextMenuStrip();
+        var menu = new Forms.ContextMenuStrip { Renderer = new TrayRenderer(this) };
         menu.Items.Add(T("Открыть", "Open"), null, (_, _) => RestoreManager());
         menu.Items.Add(T("Настройки", "Settings"), null, OpenMaintenance);
         if (batteryLog != null)
