@@ -137,6 +137,13 @@ internal static partial class Offline
         using (var wire = new ProbeHid(batch))
         {
             var baseline = await batch.ProfileAsync();
+            var local = new KeyboardState("Local", 2, snapshot.State.Assignments, [], null, null);
+            Check(UsbSettings.PlanLocal(Usb, baseline, local).SequenceEqual(UsbSettings.PlanProfile(Usb, baseline, snapshot)),
+                "offline target without reports plans the same complete changes as verified backup");
+            foreach (var invalid in new[] { local with { Locks = 8 }, local with { MacroKeys = [Keys108.SuperB] },
+                local with { Assignments = [F13, F13] }, local with { Assignments = [F13, new(234, 7, 0x6900)] } })
+                await ExpectAsync<InvalidDataException>("refuse entire incompatible local target before writing",
+                    () => Task.FromResult(UsbSettings.PlanLocal(Usb, baseline, invalid)));
             var saved = await manager.RunProfileAsync(Usb, baseline, snapshot, wire, () => [Usb], default);
             Check(saved.Profile == baseline.Profile && saved.Locks == 2 && saved.Assignments.Contains(F13) &&
                 UsbSettings.PlanProfile(Usb, saved, snapshot).Length == 0, "USB batch preserves name and verifies locks and mappings");

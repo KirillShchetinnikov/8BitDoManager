@@ -66,19 +66,34 @@ public sealed class UsbSettings(BackupHistory history)
         if (!Supported(device, displayed) || source.Device != BackupDevice.From(device) ||
             ProfileNamePlan.CheckUsb(source) != null)
             throw new InvalidDataException("Incompatible USB profile.");
+        return PlanChanges(displayed, source.State, selection);
+    }
+
+    // An editable target is not a capture. Only the live state provides USB identity and reports.
+    public static UsbChange[] PlanLocal(HidDevice device, KeyboardState displayed, KeyboardState target)
+    {
+        if (!Supported(device, displayed) || target.Locks > 7 || target.MacroKeys.Count != 0 ||
+            target.MacroData is { Count: > 0 } || target.Assignments.Any(a => !Keys108.IsKnown(a.Key) ||
+            !KeyMappingTrial.KnownAction(a)) || target.Assignments.DistinctBy(a => a.Key).Count() != target.Assignments.Count)
+            throw new InvalidDataException("Incompatible local profile.");
+        return PlanChanges(displayed, target, null);
+    }
+
+    private static UsbChange[] PlanChanges(KeyboardState displayed, KeyboardState target, IReadOnlyCollection<Change>? selection)
+    {
         var requested = selection?.ToHashSet();
         if (requested != null && (requested.Count == 0 || requested.Count != selection!.Count ||
             requested.Any(c => c.Field is not (Field.Lock or Field.Assignment))))
             throw new InvalidDataException("Select distinct mappings or locks.");
         var edits = new List<UsbChange>();
         var expected = displayed;
-        foreach (var difference in BackupComparison.Differences(displayed, source.State))
+        foreach (var difference in BackupComparison.Differences(displayed, target))
         {
             if (difference.Field == Field.Profile || requested != null && !requested.Contains(difference)) continue;
             var edit = difference.Field switch
             {
                 Field.Assignment => new UsbChange(difference.Id,
-                    source.State.Assignments.SingleOrDefault(a => a.Key == difference.Id)),
+                    target.Assignments.SingleOrDefault(a => a.Key == difference.Id)),
                 Field.Lock => new UsbChange(0, null, difference.Id),
                 _ => throw new InvalidDataException("Unsupported profile change.")
             };
@@ -86,7 +101,7 @@ public sealed class UsbSettings(BackupHistory history)
             edits.Add(edit);
         }
         if (requested != null && edits.Count != requested.Count ||
-            BackupComparison.Differences(expected, source.State).Any(c =>
+            BackupComparison.Differences(expected, target).Any(c =>
                 c.Field != Field.Profile && (requested == null || requested.Contains(c))))
             throw new InvalidDataException("Incomplete profile plan.");
         return edits.ToArray();
@@ -106,6 +121,20 @@ public sealed class UsbSettings(BackupHistory history)
         var selected = selection?.ToArray();
         await BackupFile.ValidateAsync(source, token).ConfigureAwait(false);
         var edits = PlanProfile(device, displayed, source, selected);
+        return await RunEditsAsync(device, displayed, edits, stream, discover, token).ConfigureAwait(false);
+    }
+
+    public async Task<KeyboardState> ApplyLocalAsync(HidDevice device, KeyboardState displayed, KeyboardState target,
+        CancellationToken token)
+    {
+        var edits = PlanLocal(device, displayed, target);
+        using var stream = WindowsHid.OpenVerified(device, FileShare.Read);
+        return await RunEditsAsync(device, displayed, edits, stream, WindowsHid.Discover, token).ConfigureAwait(false);
+    }
+
+    private async Task<KeyboardState> RunEditsAsync(HidDevice device, KeyboardState displayed, UsbChange[] edits,
+        Stream stream, Func<IReadOnlyList<HidDevice>> discover, CancellationToken token)
+    {
         if (edits.Length == 0 || NeedsRecovery) throw new InvalidDataException("No changes or recovery required.");
         var verified = displayed;
         foreach (var edit in edits)
