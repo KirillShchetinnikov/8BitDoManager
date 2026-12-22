@@ -122,6 +122,14 @@ internal static partial class Program
                 editor.Mode.SelectedIndex = (int)Press.Single;
                 editor.Kind.SelectedIndex = (int)ActionKind.Macro;
                 var macro = new MacroWindow(editor, new Presentation(english), editor.Settings.Profiles, "");
+                var selectors = new[] { editor.Profile, editor.Executables, editor.SourceButton, editor.Mode,
+                    editor.LayerKey, editor.Partner, editor.Step, editor.Kind, editor.Option, macro.Kind, macro.Options };
+                foreach (var box in selectors.Concat(editor.Targets.Children.OfType<ComboBox>()))
+                {
+                    box.ApplyTemplate();
+                    Verify(box.Template.FindName("Field", box) is Border field && field.Background == owner.FindResource("Page")
+                        && box.Foreground == owner.FindResource("Ink"), "themed selector " + box.Name);
+                }
                 macro.Capture(Key.B, ModifierKeys.None, 1);
                 Click(macro.Record);
                 macro.Capture(Key.C, ModifierKeys.Control, 10);

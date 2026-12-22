@@ -111,11 +111,11 @@
                 <StackPanel Grid.Column="4" VerticalAlignment="Center">
                     <TextBlock x:Name="DraftLabel" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <Button x:Name="Choose" Margin="0" Padding="0" Height="43" Click="OpenChoices"
-                            Background="{DynamicResource Page}" BorderBrush="{DynamicResource Line}">
+                            Foreground="{DynamicResource Ink}" Background="{DynamicResource Page}" BorderBrush="{DynamicResource Line}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                        CornerRadius="8" BorderThickness="1" Padding="10,0">
+                                        CornerRadius="9" BorderThickness="1" Padding="9,0">
                                     <ContentPresenter VerticalAlignment="Center"/>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -137,13 +137,13 @@
                     <Popup x:Name="Options" PlacementTarget="{Binding ElementName=Choose}" Placement="Bottom"
                            StaysOpen="False" AllowsTransparency="True">
                         <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}"
-                                BorderThickness="1" CornerRadius="8" Padding="5">
+                                BorderThickness="1" CornerRadius="10" Padding="4">
                           <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="6,5,6,9">
                                 <ComboBox x:Name="Modifier" MinWidth="86" VerticalContentAlignment="Center"/>
                                 <TextBlock Text="+" Margin="6,0"/>
                                 <ComboBox x:Name="ComboKey" MinWidth="104" VerticalContentAlignment="Center"/>
-                                <Button x:Name="AddCombo" Margin="8,0,0,0" Padding="9,0" Height="33" Click="ApplyCombo"/>
+                                <Button x:Name="AddCombo" Margin="8,0,0,0" Padding="9,0" Height="36" Click="ApplyCombo"/>
                             </StackPanel>
                             <ListBox ScrollViewer.VerticalScrollBarVisibility="Visible" x:Name="Choices" BorderThickness="0" Background="Transparent" MaxHeight="310"
                                      MinWidth="240" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -154,11 +154,15 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="ListBoxItem">
-                                                    <Border x:Name="Item" Padding="11,8" CornerRadius="6" Background="Transparent">
-                                                        <ContentPresenter/>
+                                                    <Border x:Name="Item" Padding="8,8" CornerRadius="7" Background="Transparent">
+                                                        <DockPanel>
+                                                            <Path x:Name="Check" DockPanel.Dock="Right" Data="M0,6 L4,10 13,1" Margin="8,0,0,0"
+                                                                  Stroke="{DynamicResource Accent}" StrokeThickness="2" VerticalAlignment="Center" Visibility="Hidden"/>
+                                                            <ContentPresenter/>
+                                                        </DockPanel>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+                                                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/><Setter TargetName="Item" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
                                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>

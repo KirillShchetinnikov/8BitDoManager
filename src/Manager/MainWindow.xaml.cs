@@ -63,6 +63,8 @@ public partial class MainWindow : Window
         settings = preferences;
         ui = new Presentation(settings.English);
         InitializeComponent();
+        // The profile menu opens in its own popup, outside the main visual tree.
+        Profiles.More.ContextMenu.Resources.MergedDictionaries.Add(Resources);
         Keyboard.Source = KeyboardPreview.Image;
         InputSource = new KeyLighting(LayoutView);
         SetupPages();
@@ -309,10 +311,10 @@ public partial class MainWindow : Window
         ColorPair("Page", "#F2EEE5", "#242225");
         ColorPair("Card", "#FFFCF6", "#312F31");
         ColorPair("Line", "#D8D0C2", "#50494B");
-        ColorPair("Accent", "#B9392A", "#FF887A");
+        ColorPair("Accent", "#AA3023", "#FF887A");
         ColorPair("OnAccent", "#FFF9ED", "#2A1917");
         ColorPair("Tint", "#F5DBD2", "#573331");
-        ColorPair("Online", "#347356", "#74D7BA");
+        ColorPair("Online", "#2E694D", "#74D7BA");
     }
 
     private string T(string ru, string en) => ui.T(ru, en);

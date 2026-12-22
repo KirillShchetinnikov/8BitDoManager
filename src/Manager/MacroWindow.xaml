@@ -4,9 +4,6 @@
     Width="740" Height="600" MinWidth="660" MinHeight="480" WindowStartupLocation="CenterOwner"
     FontSize="15" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}">
     <Window.Resources>
-        <DataTemplate x:Key="OptionText">
-            <TextBlock Text="{Binding}" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
-        </DataTemplate>
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource Card}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -35,12 +32,12 @@
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
             <DockPanel x:Name="StepPanel" Margin="0,12,0,6">
-                <ComboBox ItemTemplate="{StaticResource OptionText}" x:Name="Kind" Width="136" SelectionChanged="ChangeKind"/>
+                <ComboBox x:Name="Kind" Width="136" SelectionChanged="ChangeKind"/>
                 <Button x:Name="Replace" DockPanel.Dock="Right" Margin="6,0,0,0" Click="Edit"/>
                 <Button x:Name="Add" DockPanel.Dock="Right" Click="Edit"/>
                 <Grid Margin="6,0">
                     <TextBox x:Name="Value"/>
-                    <ComboBox ItemTemplate="{StaticResource OptionText}" x:Name="Options"/>
+                    <ComboBox x:Name="Options"/>
                 </Grid>
             </DockPanel>
             <TextBlock x:Name="Status" Style="{DynamicResource Hint}" TextWrapping="Wrap" MinHeight="48" MaxHeight="64"/>

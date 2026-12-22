@@ -23,7 +23,7 @@ internal static class RetroArt
     }
 
     internal static readonly Brush Cream = Paint("#FFF9EB"), Ink = Paint("#322D31"), Gold = Paint("#FFBF69"),
-        Red = Shade("#EC6050", "#B72D2C"), Metal = Shade("#F2EADC", "#D5CCBD");
+        Red = Shade("#C43B31", "#B72D2C"), Metal = Shade("#F2EADC", "#D5CCBD");
     private static readonly Typeface Normal = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Typeface Icons = new("Segoe MDL2 Assets");
 
@@ -45,7 +45,7 @@ internal static class RetroArt
 
     private static readonly Brush[] Caps =
     [
-        RetroArt.Shade("#FFFBF0", "#EAE3D6"), RetroArt.Shade("#79737D", "#5F5B67"),
+        RetroArt.Shade("#FFFBF0", "#EAE3D6"), RetroArt.Shade("#6D6871", "#5F5B67"),
         RetroArt.Paint("#403D43"), RetroArt.Red
     ];
     private static readonly Brush[] Edges =

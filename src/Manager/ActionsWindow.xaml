@@ -4,18 +4,7 @@
     Width="870" Height="662" MinWidth="710" MinHeight="480" WindowStartupLocation="CenterOwner"
     FontSize="15" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}" UseLayoutRounding="True">
     <Window.Resources>
-        <Style TargetType="ComboBox">
-            <Setter Property="Height" Value="36"/>
-            <Setter Property="Padding" Value="7,4"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource Page}"/>
-            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-            <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
+        <ResourceDictionary Source="Controls.xaml"/>
     </Window.Resources>
     <Border Background="{DynamicResource Page}" Padding="20,16">
     <DockPanel>

@@ -44,7 +44,6 @@ public partial class ActionsWindow : Window
         if (owner.IsLoaded) Owner = owner;
         foreach (var key in new[] { "Page", "Card", "Ink", "Tint", "Line", "Accent", "OnAccent", "Muted", "Panel", "Hint" })
             Resources[key] = owner.FindResource(key);
-        Resources[typeof(Button)] = owner.FindResource(typeof(Button));
         Title = Heading.Text = T("Программные действия", "Software actions");
         EnabledBox.Content = T("Включить до выхода", "Enable until exit");
         EnabledBox.IsChecked = enabled;

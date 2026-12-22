@@ -100,6 +100,7 @@ public partial class MainWindow
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
             Background = Background, Foreground = Foreground
         };
+        preview.Resources.MergedDictionaries.Add(Resources);
         var body = new StackPanel { Margin = new Thickness(18) };
         preview.Content = body;
         body.Children.Add(new TextBlock { Text = $"{name} → Retro 108 · {snapshot.Profile} ({changes.Length})", TextWrapping = TextWrapping.Wrap });

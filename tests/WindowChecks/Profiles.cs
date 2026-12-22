@@ -8,6 +8,28 @@ using System.Windows.Interop;
 
 internal static partial class Program
 {
+    private static void CheckPalette(MainWindow window, string theme)
+    {
+        double Luminance(string name)
+        {
+            var color = ((System.Windows.Media.SolidColorBrush)window.FindResource(name)).Color;
+            return .2126 * color.ScR + .7152 * color.ScG + .0722 * color.ScB;
+        }
+
+        void Check(string text, string background)
+        {
+            var a = Luminance(text);
+            var b = Luminance(background);
+            Verify((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >= 4.5,
+                $"{theme} contrast {text} on {background}");
+        }
+
+        foreach (var background in new[] { "Page", "Card", "Tint" })
+            foreach (var text in new[] { "Ink", "Muted", "Accent", "Online" })
+                Check(text, background);
+        Check("OnAccent", "Accent");
+    }
+
     private static async Task ProfilesAsync(string? preview)
     {
         static void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -61,6 +83,24 @@ internal static partial class Program
             foreach (var theme in new[] { "dark", "light" })
             {
                 options.ThemeChoice.SelectedIndex = theme == "dark" ? 1 : 0;
+                CheckPalette(window, theme);
+                var menu = view.More.ContextMenu;
+                menu.Measure(new Size(400, 400));
+                menu.Arrange(new Rect(menu.DesiredSize));
+                Verify(menu.Background == window.FindResource("Card") && view.Rename.Foreground == window.FindResource("Ink"),
+                    $"profile menu follows {theme} theme");
+                foreach (var box in new[] { window.SourcePicker, layout.Modifier, layout.ComboKey, layout.WindowsProfile, view.Applications })
+                {
+                    box.ApplyTemplate();
+                    Verify(box.Template.FindName("Field", box) is Border background && background.Background == window.FindResource("Page")
+                        && box.Foreground == window.FindResource("Ink"), $"themed selector {box.Name} in {theme}");
+                }
+                foreach (Control control in new Control[] { view.Edit, options.Confirm, view.Default, options.TrayClose })
+                {
+                    control.ApplyTemplate();
+                    Verify(control.Template.FindName(control is CheckBox ? "Track" : "Shape", control) is Border,
+                        $"themed control {control.Name} in {theme}");
+                }
                 if (preview != null) await RenderWindowAsync(window, preview, "firmware-" + theme, 1100, 670);
                 popup.Child.Measure(new Size(picker.ActualWidth, 260));
                 popup.Child.Arrange(new Rect(popup.Child.DesiredSize));
