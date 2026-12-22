@@ -1,3 +1,4 @@
+using BitDo.Devices;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -126,6 +127,11 @@ internal sealed record AppProfile(string Path, string Profile);
 
 internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] Rules)
 {
+    // Only the unified library owns hardware configurations. Old Actions.json stays separate.
+    public Dictionary<string, DateTimeOffset> Modified { get; init; } = [];
+    public Dictionary<string, KeyboardState> Hardware { get; init; } = [];
+    public Dictionary<string, WheelOptions> Wheels { get; init; } = [];
+    internal WheelOptions WheelFor(string name) => Wheels.GetValueOrDefault(name) ?? new();
     public string? BaseProfile { get; init; }
     public AppProfile[] Apps { get; init; } = [];
 
@@ -154,6 +160,14 @@ internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] R
             Apps = Apps.Select(a => a with { Profile = Replace(a.Profile) }).ToArray(),
             Rules = Rules.Select(r => r with { Profile = Replace(r.Profile), Action = Rewrite(r.Action) }).ToArray()
         };
+        if (Hardware.TryGetValue(Active, out var hardware))
+        {
+            result = result with { Hardware = new(Hardware), Wheels = new(Wheels), Modified = new(Modified) };
+            if (!copy) { result.Hardware.Remove(Active); result.Wheels.Remove(Active); result.Modified.Remove(Active); }
+            result.Modified[name] = DateTimeOffset.Now;
+            result.Hardware[name] = hardware with { Profile = name };
+            result.Wheels[name] = WheelFor(Active);
+        }
         result.Validate();
         return result;
     }
@@ -163,8 +177,7 @@ internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] R
         .Select(k => k.Id).Distinct().Order().ToArray();
     internal static ActionSettings Empty => new("Default", ["Default"], []);
     internal SoftwareAction? Find(ButtonGesture gesture) =>
-        Rules.FirstOrDefault(r => r.Profile == Active && r.Gesture == gesture)?.Action ??
-        Rules.FirstOrDefault(r => r.Profile == BaseProfile && r.Gesture == gesture)?.Action;
+        Rules.FirstOrDefault(r => r.Profile == Active && r.Gesture == gesture)?.Action;
 
     internal ActionSettings Edit(ButtonGesture gesture, SoftwareAction? action)
     {
@@ -180,8 +193,16 @@ internal sealed record ActionSettings(string Active, string[] Profiles, Rule[] R
             !a.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) ||
             Apps.DistinctBy(a => a.Path, StringComparer.OrdinalIgnoreCase).Count() != Apps.Length)
             throw new InvalidDataException("Application");
-        if (Wheel.Step is < 1 or > 20 || Wheel.Targets.Length != 4 || Wheel.Targets.Any(t => !Enum.IsDefined(t)))
+        if (Wheels.Values.Append(Wheel).Any(w => w == null || w.Step is < 1 or > 20 || w.Targets.Length != 4 || w.Targets.Any(t => !Enum.IsDefined(t))))
             throw new InvalidDataException("Wheel");
+        if (Hardware.Count > 0 && (Hardware.Count != Profiles.Length || Profiles.Any(name =>
+            string.IsNullOrWhiteSpace(name) || !Hardware.TryGetValue(name, out var h) || h == null || h.Profile != name || h.Locks > 7 ||
+            h.Responses.Count != 0 || h.Assignments.Any(a => a == null || !Keys108.IsKnown(a.Key)) ||
+            h.Assignments.DistinctBy(a => a.Key).Count() != h.Assignments.Count ||
+            h.MacroKeys.Any(k => !Keys108.Buttons.Contains(k)) || h.MacroKeys.Distinct().Count() != h.MacroKeys.Count ||
+            h.MacroData != null && (h.MacroData.Any(m => m == null) || !h.MacroKeys.SequenceEqual(h.MacroData.Select(m => m.Key))))))
+            throw new InvalidDataException("Profile settings");
+        if (Profiles.Length == 0 && Active == "" && Rules.Length == 0) return;
         if (!Profiles.Contains(Active) || Profiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Profiles.Length ||
             Profiles.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > 64 || p.Trim() != p || p.Any(char.IsControl)) ||
             Rules.Any(r => r == null) || Rules.DistinctBy(r => (r.Profile, r.Gesture)).Count() != Rules.Length)
@@ -208,6 +229,19 @@ internal sealed class ActionStore(string path)
     };
 
     private const int MaxBytes = 4 * 1024 * 1024;
+
+    internal bool IsLibraryPath(string file) => Path.GetFullPath(path).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase);
+
+    internal ActionSettings? LoadLibrary()
+    {
+        if (!File.Exists(path)) return null;
+        var data = Load();
+        if (data.Profiles.Any(n => LocalProfile.ValidName(n) != n || !data.Hardware.ContainsKey(n) ||
+            !data.Modified.ContainsKey(n))) throw new InvalidDataException("Invalid library");
+        foreach (var hardware in data.Hardware.Values)
+            foreach (var macro in hardware.MacroData ?? []) macro.ValidateWrite();
+        return data;
+    }
 
     internal ActionSettings Load()
     {

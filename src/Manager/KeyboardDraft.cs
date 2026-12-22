@@ -40,6 +40,18 @@ internal sealed record DraftAction(string Ru, string En, string Shortcut, ushort
 
 internal sealed class KeyboardDraft
 {
+    internal bool Local { get; init; }
+    internal static Assignment? Resolve(byte key, DraftAction value) =>
+        value.Type == 0 || value.Type == 7 && value.Usage == key << 8 ? null : new(key, value.Type, value.Usage);
+
+    internal KeyboardState Preview(KeyboardState source)
+    {
+        var entries = source.Assignments.Where(a => !changes.ContainsKey(a.Key)).ToList();
+        foreach (var (key, value) in changes)
+            if (Resolve(key, value) is { } mapping) entries.Add(mapping);
+        return source with { Assignments = entries };
+    }
+
     private HidDevice? device;
     private KeyboardState? original;
     private readonly Dictionary<byte, DraftAction> changes = [];
@@ -60,9 +72,9 @@ internal sealed class KeyboardDraft
     internal bool Update(HidDevice? source, KeyboardState? state)
     {
         bool discard = changes.Count > 0 && (state == null || original == null || device != source ||
-            state.Firmware != original.Firmware || state.Profile != original.Profile || state.Locks != original.Locks ||
+            state.Firmware != original.Firmware || state.Profile != original.Profile || !Local && state.Locks != original.Locks ||
             !state.Assignments.OrderBy(a => a.Key).SequenceEqual(original.Assignments.OrderBy(a => a.Key)) ||
-            !state.MacroKeys.Order().SequenceEqual(original.MacroKeys.Order()));
+            !Local && !state.MacroKeys.Order().SequenceEqual(original.MacroKeys.Order()));
         if (discard) Clear();
         device = source;
         original = state;
@@ -71,9 +83,9 @@ internal sealed class KeyboardDraft
 
     internal void Set(byte key, DraftAction? value)
     {
-        if (original == null || device == null || !Keys108.IsKnown(key)) return;
+        if (original == null || !Local && device == null || !Keys108.IsKnown(key)) return;
         if (value == null || !original.MacroKeys.Contains(key) &&
-            !value.Plan(device, original, key).HasChange)
+            (Local ? original.Assignments.SingleOrDefault(a => a.Key == key) == Resolve(key, value) : !value.Plan(device!, original, key).HasChange))
             changes.Remove(key);
         else
             changes[key] = value;

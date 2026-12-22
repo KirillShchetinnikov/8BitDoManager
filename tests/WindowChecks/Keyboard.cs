@@ -190,8 +190,8 @@ internal static partial class Program
         Pick(233, "▶Ⅱ");
         Verify(!view.UsbMacro.IsEnabled, "occupied mapping blocks macro");
         Verify(view.SaveKey.IsEnabled && view.SuperA?.After == new Assignment(233, 12, 0xCD) &&
-            view.WinLock.IsEnabled && view.WinLock.Content.ToString() == "✓ Win" &&
-            view.TabLock.Content.ToString() == "○ Alt+Tab" && view.F4Lock.Content.ToString() == "✓ Alt+F4",
+            view.WinLock.IsEnabled && view.WinLock.Tag is "On" &&
+            view.TabLock.Tag is "Off" && view.F4Lock.Tag is "On",
             "media code and live USB lock states");
         Pick(233, "RMB");
         Verify(view.SuperA?.After == new Assignment(233, 1, 2), "mouse button mapping");

@@ -67,6 +67,8 @@ public partial class BackupsView : UserControl
         ToolTipService.SetShowOnDisabled(RestoreSelected, true);
         CreateButton.IsEnabled = !reading && !loading && live != null;
         OpenButton.IsEnabled = !loading;
+        ToProfile.Content = T("Сохранить как профиль", "Save as profile");
+        ToProfile.IsEnabled = !loading && Selected?.Copy != null;
         ExportButton.IsEnabled = !loading && Selected?.Copy != null;
     }
 

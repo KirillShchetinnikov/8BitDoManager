@@ -109,12 +109,31 @@ public partial class MainWindow
     {
         if (!IsEnabled || writing || OwnedWindows.Count != 0) return;
         RestoreManager();
-        var dialog = new MaintenanceWindow(this, settings, log);
-        dialog.ShowDialog();
+        Navigate(ServiceButton, new RoutedEventArgs());
+    }
+
+    private MaintenanceWindow? maintenance;
+    internal void ShowSettings()
+    {
+        if (maintenance != null)
+        {
+            maintenance.AppearanceHost.Content = null;
+            maintenance.Close();
+        }
+        maintenance = new MaintenanceWindow(this, settings, log);
+        maintenance.Owner = null;
+        var page = (FrameworkElement)maintenance.Content;
+        foreach (var key in new[] { typeof(System.Windows.Controls.CheckBox), typeof(System.Windows.Controls.TextBlock) })
+            page.Resources[key] = maintenance.Resources[key];
+        maintenance.Content = null;
+        maintenance.Dismiss.Visibility = Visibility.Collapsed;
+        maintenance.AppearanceHost.Content = Appearance;
+        SettingsPage.Content = page;
     }
 
     internal bool SaveMaintenance(Preferences value)
     {
+        value = value with { Dark = settings.Dark, English = settings.English, ExternalCollapsed = settings.ExternalCollapsed };
         var old = settings;
         settings = value;
         SavePreferences();

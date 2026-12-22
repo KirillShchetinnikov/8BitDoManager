@@ -54,14 +54,14 @@
             </DockPanel>
         </StackPanel>
         <Grid>
-        <ListBox x:Name="Events" Visibility="Collapsed" Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"/>
+        <ListBox ScrollViewer.VerticalScrollBarVisibility="Visible" x:Name="Events" Visibility="Collapsed" Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"/>
         <DockPanel x:Name="StepList">
             <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
                 <Button x:Name="Up" Content="↑" Click="Move"/>
                 <Button x:Name="Down" Content="↓" Click="Move" Margin="0,6"/>
                 <Button x:Name="Delete" Content="×" Click="Move"/>
             </StackPanel>
-            <ListBox x:Name="Rows" Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"
+            <ListBox ScrollViewer.VerticalScrollBarVisibility="Visible" x:Name="Rows" Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"
                      BorderBrush="{DynamicResource Line}" SelectionChanged="SelectStep" IsTextSearchEnabled="False">
                 <ListBox.ItemTemplate>
                     <DataTemplate>

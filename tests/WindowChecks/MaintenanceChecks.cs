@@ -101,6 +101,7 @@ internal static partial class Program
             Preferences? saved = null;
             var owner = new MainWindow(settings, () => [], (_, _) => throw new Exception(), save: p => saved = p);
             var view = new MaintenanceWindow(owner, settings, log);
+            view.Sections.SelectedItem = view.UpdatesTab;
             var content = (FrameworkElement)view.Content;
             content.Measure(new Size(680, 650));
             content.Arrange(new Rect(0, 0, 680, 650));

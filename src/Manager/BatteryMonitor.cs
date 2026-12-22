@@ -154,9 +154,11 @@ public partial class MainWindow
         };
     }
 
+    private DateTimeOffset? measured;
     private void RecordPower(byte? value, ChargeState status, byte? flag = null)
     {
         level = value;
+        if (value != null) measured = DateTimeOffset.Now;
         if (flag != null && !MultipleKeyboards) status = HidCharge(device, state?.Firmware, value, flag);
         charge = status;
         bool low = !MultipleKeyboards && value is <= 100 &&
@@ -193,7 +195,7 @@ public partial class MainWindow
             int delta = level.Value - rows[^2].Level;
             if (delta != 0) trend = $"   {delta:+0;-0} " + T("п. п.", "pp");
         }
-        PowerTitle.Text = T("Аккумулятор", "Battery") + $"   {LevelText}{trend}   ·   " + Status(charge);
+        PowerTitle.Text = T("Аккумулятор", "Battery") + $"{trend}   ·   " + Status(charge);
         PowerBar.Value = level ?? 0;
         PowerHint.Text = batteryLog?.Failed == true ? T("Ошибка файла истории", "History file error") :
             MultipleKeyboards ? T("Несколько клавиатур. История приостановлена.", "Multiple keyboards. History paused.") :
@@ -202,6 +204,16 @@ public partial class MainWindow
         if (bluetooth?.Firmware == "1.1.5r" && charge == ChargeState.Unknown && !MultipleKeyboards && batteryLog?.Failed != true)
             PowerHint.Text = T("В заводской прошивке 1.15 по Bluetooth доступен процент заряда без статуса зарядки (2BED). Опрос каждые 5 минут.",
                 "Stock 1.15 reports battery level over Bluetooth without charging status (2BED). Checked every 5 minutes.");
+        if (level != null && measured != null)
+            PowerHint.Text = $"{measured:g} · " + PowerHint.Text;
+        else if (level == null && rows is { Count: > 0 })
+        {
+            var last = rows[^1];
+            PowerTitle.Text = T("Последний замер", "Last reading");
+            Battery.Text = $"{last.Level}%";
+            PowerBar.Value = last.Level;
+            PowerHint.Text = $"{last.Time.LocalDateTime:g} · {last.Link}\n" + PowerHint.Text;
+        }
         PowerHistory.Header = T("История заряда", "Battery history") + $"  ·  {rows?.Count ?? 0}";
         PowerRows.Text = rows == null ? "" : string.Join(Environment.NewLine, rows.AsEnumerable().Reverse().Select((r, index) =>
         {

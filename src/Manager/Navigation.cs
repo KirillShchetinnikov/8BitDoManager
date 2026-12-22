@@ -8,22 +8,66 @@ namespace BitDo.Manager;
 
 public partial class MainWindow
 {
+    private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
+    private void SelectMapping(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is FrameworkElement { DataContext: Row row } && LayoutView.Keys.ContainsKey(row.Id))
+        {
+            LayoutView.Hardware.IsChecked = true;
+            LayoutView.SelectKey(row.Id);
+            LayoutView.Editor.BringIntoView();
+        }
+    }
+
+    private void ShowRows(object sender, RoutedEventArgs e)
+    {
+        Summary.IsExpanded = true;
+        MapPanel.Visibility = Visible(sender == MapTab);
+        DraftPanel.Visibility = Visible(sender == DraftTab);
+        RenderDraft();
+    }
+
+    private void SetupPages()
+    {
+        KeyTabs.Visibility = ProfileTabs.Visibility = Visibility.Collapsed;
+        ((Panel)EditorBottom.Parent).Children.Remove(EditorBottom);
+        LayoutView.Bottom.Content = EditorBottom;
+        EditorBottom.Visibility = Visibility.Visible;
+        ((Panel)Appearance.Parent).Children.Remove(Appearance);
+        Appearance.Visibility = Visibility.Visible;
+        foreach (var button in new[] { LayoutView.WinLock, LayoutView.TabLock, LayoutView.F4Lock })
+        {
+            LayoutView.LockButtons.Children.Remove(button);
+            button.Template = (ControlTemplate)Resources["LockSwitch"];
+            button.Height = double.NaN;
+            button.Margin = new Thickness(0, 6, 0, 6);
+            LockList.Children.Add(button);
+        }
+    }
+
     private bool compact;
 
     private async void Navigate(object sender, RoutedEventArgs e)
     {
+        if (writing) return;
+        if (sender == KeyboardButton)
+        {
+            localName = state != null || bluetooth != null ? null : lastLocal ?? library.Profiles.FirstOrDefault();
+        }
+        bool keyboard = sender == KeyboardButton || sender == AssignmentsButton || sender == LocksTabButton || sender == DiagnosticsButton;
+        KeyTabs.Visibility = Visible(keyboard);
+        ProfileTabs.Visibility = Visible(sender == ProfilesButton || sender == LibraryButton || sender == BackupsButton);
+        LockPage.Visibility = Visible(sender == LocksTabButton);
+        SettingsPage.Visibility = Visible(sender == ServiceButton);
+        if (sender == ServiceButton) ShowSettings();
         Diagnostics.Visibility = sender == DiagnosticsButton ? Visibility.Visible : Visibility.Collapsed;
         DevicePanel.Visibility = sender == DeviceButton ? Visibility.Visible : Visibility.Collapsed;
-        LayoutView.Visibility = sender == KeyboardButton ? Visibility.Visible : Visibility.Collapsed;
-        Profiles.Visibility = sender == ProfilesButton ? Visibility.Visible : Visibility.Collapsed;
+        LayoutView.Visibility = sender == KeyboardButton || sender == AssignmentsButton ? Visibility.Visible : Visibility.Collapsed;
+        Profiles.Visibility = sender == ProfilesButton || sender == LibraryButton ? Visibility.Visible : Visibility.Collapsed;
         Backups.Visibility = sender == BackupsButton ? Visibility.Visible : Visibility.Collapsed;
         Render();
         if (sender == BackupsButton && history != null) await Backups.ReloadAsync(history, lifetime.Token);
-        if (sender == ProfilesButton) await LoadProfilesAsync();
     }
-
-    private Task LoadProfilesAsync() => profiles != null && history != null
-        ? Profiles.ReloadAsync(profiles, history, Backups.External, lifetime.Token) : Task.CompletedTask;
 
     private void Resize(object sender, SizeChangedEventArgs e)
     {
@@ -39,11 +83,6 @@ public partial class MainWindow
         Grid.SetColumn(Footer, narrow ? 1 : 0);
         Grid.SetColumnSpan(Navigation, narrow ? 1 : 2);
         Grid.SetColumnSpan(Footer, narrow ? 1 : 2);
-        DraftPanel.Margin = narrow ? new Thickness(0) : new Thickness(0, 16, 0, 8);
-        DraftPanel.Padding = narrow ? new Thickness(0, 3, 0, 0) : new Thickness(0, 13, 0, 0);
-        DraftPanel.MaxHeight = narrow ? 53 : double.PositiveInfinity;
-        DockPanel.SetDock(DraftHeading, narrow ? Dock.Left : Dock.Top);
-        DockPanel.SetDock(ClearDraft, narrow ? Dock.Right : Dock.Bottom);
         RenderNavigation();
     }
 
@@ -57,12 +96,26 @@ public partial class MainWindow
             button.Foreground = RetroArt.Paint(active ? "#302C31" : "#CEC9C4");
             button.Background = active ? RetroArt.Paint("#F4E9D4") : Brushes.Transparent;
         }
-        Tab(DiagnosticsButton, Diagnostics, compact ? T("Тест", "Test") : T("Диагностика", "Diagnostics"));
+        HomeTitle.Text = T("Устройство", "Device");
+        WindowsTitle.Text = T("Действия Windows", "Windows actions");
+        Tab(ServiceButton, SettingsPage, T("Настройки", "Settings"));
+        void Page(Button button, FrameworkElement page, string title)
+        {
+            var active = page.Visibility == Visibility.Visible;
+            button.Content = title;
+            button.SetResourceReference(BackgroundProperty, active ? "Accent" : "Card");
+            button.SetResourceReference(ForegroundProperty, active ? "OnAccent" : "Ink");
+        }
+        Page(DiagnosticsButton, Diagnostics, T("Проверка клавиш", "Key test"));
+        Page(AssignmentsButton, LayoutView, T("Назначения", "Assignments"));
+        Page(LocksTabButton, LockPage, T("Блокировки", "Locks") + $" ({System.Numerics.BitOperations.PopCount((uint)(EditorState?.Locks ?? 0))})");
+        Page(LibraryButton, Profiles, T("Мои профили", "My profiles"));
+        Page(BackupsButton, Backups, T("История изменений", "Change history"));
         Tab(DeviceButton, DevicePanel, T("Устройство", "Device"));
-        Tab(KeyboardButton, LayoutView, T("Клавиатура", "Keyboard"));
-        Tab(ProfilesButton, Profiles, T("Профили", "Profiles"));
-        ProfilesButton.IsEnabled = profiles != null && history != null;
-        Tab(BackupsButton, Backups, T("Копии", "Backups"));
+        Tab(KeyboardButton, KeyTabs, T("Клавиатура", "Keyboard"));
+        Tab(ProfilesButton, ProfileTabs, T("Профили", "Profiles"));
+        ProfilesButton.IsEnabled = true;
+
         BackupsButton.IsEnabled = history != null;
         RenderDraft();
     }
@@ -70,11 +123,21 @@ public partial class MainWindow
     private void RenderDraft()
     {
         RenderUsb();
-        int count = LayoutView.Changes.Count;
+        RenderSource();
+        var extra = ProfileChanges().ToArray();
+        int count = LayoutView.Changes.Count + extra.Length;
+        DrawWindowsRows();
         DraftTitle.Text = T("Черновик", "Draft");
         DraftCount.Text = count.ToString();
         DraftTitle.ToolTip = T("Изменения только в памяти приложения", "Preview in app memory only");
-        DraftPanel.Visibility = compact && count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        MapTab.Content = T("Назначения", "Assignments");
+        DraftTab.Content = T("Черновик", "Draft") + $" ({count})";
+        DraftTab.Visibility = Visible(count > 0);
+        bool draftSelected = count > 0 && MapPanel.Visibility == Visibility.Collapsed;
+        MapTab.SetResourceReference(BackgroundProperty, draftSelected ? "Page" : "Tint");
+        DraftTab.SetResourceReference(BackgroundProperty, draftSelected ? "Tint" : "Page");
+        if (count == 0) MapPanel.Visibility = Visibility.Visible;
+        DraftPanel.Visibility = Visible(count > 0 && MapPanel.Visibility != Visibility.Visible);
         ClearDraft.Content = T("↶  Отменить все", "↶  Undo all");
         ClearDraft.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DraftItems.Children.Clear();
@@ -91,7 +154,7 @@ public partial class MainWindow
             bool active = LayoutView.Selected == id;
             var panel = new DockPanel
             {
-                Width = compact ? 160 : 194, Height = 44, Margin = new Thickness(0, 0, 0, 2)
+                Width = compact ? 340 : 390, Height = 44, Margin = new Thickness(0, 0, 0, 2)
             };
             var cancel = new Button
             {
@@ -113,13 +176,18 @@ public partial class MainWindow
                 if (plan.After == null) label = $"{Keys108.Name(id)} → {Describe(null)}";
                 detail = $"{Keys108.Name(id)} · {Describe(plan.Before)} → {Describe(plan.After)}";
             }
+            if (localName != null && EditorState != null)
+            {
+                string before = ui.Describe(EditorState.Assignments.FirstOrDefault(a => a.Key == id));
+                detail = $"{Keys108.Name(id)} · {before} → {value.Shortcut}";
+            }
             var select = new Button
             {
                 Style = (Style)Resources["SideButton"], Padding = new Thickness(2, 0, 2, 0),
                 Background = Brushes.Transparent, Foreground = RetroArt.Paint(active ? "#FFC581" : "#FFF4E4"),
                 Content = new TextBlock
                 {
-                    Text = label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = compact ? 119 : 153,
+                    Text = detail, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = compact ? 294 : 340,
                     FontSize = compact ? 13 : 14,
                     Foreground = RetroArt.Paint(active ? "#FFC581" : "#FFF4E4")
                 },
@@ -138,7 +206,27 @@ public partial class MainWindow
                 Background = active ? RetroArt.Paint("#433E42") : Brushes.Transparent
             });
         }
+        foreach (var (label, undo) in extra)
+        {
+            var row = new DockPanel { Margin = new Thickness(6), Width = 380 };
+            var cancel = new Button { Content = T("Отменить", "Undo") };
+            cancel.Click += (_, _) => { undo(); ResetBindings(); Render(); };
+            DockPanel.SetDock(cancel, Dock.Right);
+            row.Children.Add(cancel);
+            row.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White });
+            DraftItems.Children.Add(row);
+        }
     }
 
-    private void ClearEdits(object sender, RoutedEventArgs e) => LayoutView.Revert(null);
+    private void ClearEdits(object sender, RoutedEventArgs e)
+    {
+        if (localName is string name) DiscardLocal(name);
+        else if (LayoutView.WindowsMode.IsChecked == true && BindingName is string selected)
+        {
+            windowsEdits.Remove(selected);
+            ResetBindings();
+        }
+        LayoutView.Revert(null);
+        Render();
+    }
 }

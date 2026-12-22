@@ -83,12 +83,13 @@ public partial class MainWindow
         if (batteryLog == null && settings.Profiles.Length < 2 && !macros) return;
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(T("Открыть", "Open"), null, (_, _) => RestoreManager());
-        menu.Items.Add(T("Обслуживание", "Maintenance"), null, OpenMaintenance);
+        menu.Items.Add(T("Настройки", "Settings"), null, OpenMaintenance);
         if (batteryLog != null)
-            menu.Items.Add(T("Диагностика", "Diagnostics"), null, (_, _) =>
+            menu.Items.Add(T("Аккумулятор", "Battery"), null, (_, _) =>
             {
                 RestoreManager();
-                Navigate(DiagnosticsButton, new RoutedEventArgs());
+                Navigate(DeviceButton, new RoutedEventArgs());
+                PowerHistory.IsExpanded = true;
             });
         foreach (var name in actions ? settings.Profiles : Array.Empty<string>())
         {

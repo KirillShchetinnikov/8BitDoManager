@@ -197,7 +197,7 @@ internal static partial class Program
         fail = true;
         await window.LoadAsync(true);
         Verify(window.Alert.Visibility == Visibility.Visible && window.Mappings.Items.Count == 0 &&
-            window.Profile.Text == "—" && window.RefreshButton.IsEnabled, "failed refresh discards stale state");
+            window.Profile.Text == "Игры" && window.ProfileLabel.Text.Contains("Последнее") && window.RefreshButton.IsEnabled, "failed refresh discards stale state");
         devices = [];
         await DeviceChangedAsync(hwnd, () => window.Status.Text == "Устройство не найдено");
         Verify(window.Mappings.Items.Count == 0 && window.Alert.Visibility == Visibility.Collapsed, "unplug");
@@ -281,7 +281,7 @@ internal static partial class Program
         await window.LoadAsync(true);
         Verify(!window.Firmware.Text.Contains("1.1.5r") && !window.Battery.Text.Contains('%') &&
             window.Alert.Visibility == Visibility.Visible && window.Mappings.Items.Count == 0 &&
-            window.Profile.Text == "—", "failed Bluetooth refresh clears the profile and old telemetry");
+            window.Profile.Text == "Work" && window.ProfileLabel.Text.Contains("Последнее"), "failed Bluetooth refresh labels last reading and clears live telemetry");
         await window.LoadAsync(true);
         window.LanguageButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         Verify(window.Status.Text == "Connected via Bluetooth" && window.Battery.Text.EndsWith("0%") &&
@@ -290,7 +290,7 @@ internal static partial class Program
         devices = [];
         await window.LoadAsync(false);
         Verify(!window.LayoutView.Connection.Text.Contains("Bluetooth") && !window.Battery.Text.Contains('%') &&
-            window.Mappings.Items.Count == 0 && window.Profile.Text == "—",
+            window.Mappings.Items.Count == 0 && window.ProfileLabel.Text.Contains("Last reading"),
             "Bluetooth disconnect clears the connection");
         devices = [usb];
         await window.LoadAsync(false);

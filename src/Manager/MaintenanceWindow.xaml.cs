@@ -29,6 +29,10 @@ internal partial class MaintenanceWindow : Window
             Resources[key] = manager.FindResource(key);
         Resources[typeof(System.Windows.Controls.Button)] = manager.FindResource(typeof(System.Windows.Controls.Button));
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        GeneralTab.Header = T("Общие", "General");
+        UpdatesTab.Header = T("Обновления", "Updates");
+        FirmwareTab.Header = T("Прошивки", "Firmware");
+        LogTab.Header = T("Журнал", "Log");
         Title = T("Обслуживание", "Maintenance");
         StartupTitle.Text = T("Запуск и работа в фоне", "Startup and background");
         Login.Content = T("Запускать при входе в Windows", "Launch at Windows sign-in");
@@ -93,7 +97,8 @@ internal partial class MaintenanceWindow : Window
             return;
         }
         log.Write(next.LogLevel, "Settings saved");
-        DialogResult = true;
+        if (Content == null) manager.ShowSettings();
+        else DialogResult = true;
     }
 
     private async Task RunAsync(string operation, Func<CancellationToken, Task> work)

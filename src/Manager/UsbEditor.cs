@@ -19,6 +19,7 @@ public partial class MainWindow
 
     private async Task EditUsbMacroAsync()
     {
+        if (localName != null) { EditLocalMacro(localName); return; }
         if (!MacroReady || usb!.NeedsRecovery || state == null || editingActions) return;
         var snapshot = state;
         var connected = device;
@@ -42,11 +43,17 @@ public partial class MainWindow
         }
     }
 
-    private async Task WriteProfileAsync()
+    private async Task WriteProfileAsync(string name)
     {
-        if (profiles == null || Profiles.Selected is not { Profile: { } profile } selected) return;
-        await ApplySettingsAsync(profile.Name, profile.Source, null, () => Profiles.Selected == selected,
-            async () => (await profiles.VerifyAsync(selected, lifetime.Token)).Source);
+        if (!library.Hardware.TryGetValue(name, out var target) || HasDraft(name)) return;
+        bool Unchanged() => library.Hardware.GetValueOrDefault(name) == target && !HasDraft(name);
+        await ApplySettingsAsync(name, target, null, Unchanged, async (connected, snapshot) =>
+        {
+            var stored = actionStore.Load().Hardware.GetValueOrDefault(name);
+            if (System.Text.Json.JsonSerializer.Serialize(stored) != System.Text.Json.JsonSerializer.Serialize(target))
+                throw new System.IO.InvalidDataException("Profile changed.");
+            return await usb!.ApplyLocalAsync(connected, snapshot, target, lifetime.Token);
+        });
     }
 
     private async Task RestoreSelectionAsync()
@@ -54,13 +61,14 @@ public partial class MainWindow
         if (!Backups.RestoreSelected.IsEnabled || Backups.Selected is not { Copy: { } copy } entry) return;
         var selection = Backups.SelectedSettings;
         if (selection.Length == 0) return;
-        await ApplySettingsAsync(System.IO.Path.GetFileName(entry.Path), copy, selection,
+        await ApplySettingsAsync(System.IO.Path.GetFileName(entry.Path), copy.State, selection,
             () => Backups.Selected == entry && Backups.SelectedSettings.SequenceEqual(selection),
-            () => BackupFile.OpenVerifiedAsync(entry.Path, copy, lifetime.Token));
+            async (connected, snapshot) => await usb!.ApplyProfileAsync(connected, snapshot,
+                await BackupFile.OpenVerifiedAsync(entry.Path, copy, lifetime.Token), lifetime.Token, selection), copy);
     }
 
-    private async Task ApplySettingsAsync(string name, Backup source, Change[]? selection,
-        Func<bool> stillSelected, Func<Task<Backup>> reopen)
+    private async Task ApplySettingsAsync(string name, KeyboardState target, Change[]? selection,
+        Func<bool> stillSelected, Func<HidDevice, KeyboardState, Task<KeyboardState>> apply, Backup? source = null)
     {
         if (!UsbReady || usb!.NeedsRecovery || suspended || resumePending)
         {
@@ -71,7 +79,7 @@ public partial class MainWindow
         var connected = device!;
         var snapshot = state!;
         UsbChange[] changes;
-        try { changes = UsbSettings.PlanProfile(connected, snapshot, source, selection); }
+        try { changes = source == null ? UsbSettings.PlanLocal(connected, snapshot, target) : UsbSettings.PlanProfile(connected, snapshot, source, selection); }
         catch (System.IO.InvalidDataException)
         {
             MessageBox.Show(this, T("Несовместимый профиль. Проверьте прошивку, макросы и назначения K1–K8.",
@@ -84,15 +92,35 @@ public partial class MainWindow
             return;
         }
         string Describe(UsbChange c) => c.Key == 0
-            ? ui.Locks(c.LockBit) + " → " + ((source.State.Locks & c.LockBit) != 0 ? T("вкл.", "on") : T("выкл.", "off"))
+            ? ui.Locks(c.LockBit) + " → " + ((target.Locks & c.LockBit) != 0 ? T("вкл.", "on") : T("выкл.", "off"))
             : Keys108.Name(c.Key) + " → " + (c.Action == null ? T("сброс", "reset") : ui.Describe(c.Action));
-        string summary = string.Join("\n", changes.Take(16).Select(Describe));
-        string prompt = $"{name} → Retro 108 · {snapshot.Profile} ({changes.Length})\n{summary}" +
-            (changes.Length > 16 ? "…" : "") + "\n\n" +
+        var preview = new Window
+        {
+            Owner = this, Title = "8BitDo Manager", Width = 480, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Background = Background, Foreground = Foreground
+        };
+        var body = new StackPanel { Margin = new Thickness(18) };
+        preview.Content = body;
+        body.Children.Add(new TextBlock { Text = $"{name} → Retro 108 · {snapshot.Profile} ({changes.Length})", TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new ScrollViewer
+        {
+            MaxHeight = 240, Margin = new Thickness(0, 12, 0, 12), VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+            Content = new TextBlock { Text = string.Join("\n", changes.Select(Describe)), TextWrapping = TextWrapping.Wrap }
+        });
+        string prompt =
             T("Применить назначения и блокировки? Имя клавиатуры сохранится. Перед каждым шагом создаётся копия. При сбое предыдущие шаги сохраняются, отмена доступна только для последнего. Погасите ♥ перед записью.",
               "Apply mappings and locks? The keyboard name stays unchanged. Each step creates a backup. Earlier steps persist on failure. Only the last step can be undone. Turn ♥ off before writing.");
-        if (MessageBox.Show(this, prompt, "8BitDo Manager", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-            MessageBoxResult.No) != MessageBoxResult.Yes || !UsbReady || device != connected || state != snapshot ||
+        body.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var cancel = new Button { Content = T("Отмена", "Cancel"), IsCancel = true, IsDefault = true };
+        var applyButton = new Button { Content = T("Применить", "Apply"), Margin = new Thickness(8, 0, 0, 0) };
+        applyButton.Click += (_, _) => preview.DialogResult = true;
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(applyButton);
+        body.Children.Add(buttons);
+        preview.Loaded += (_, _) => cancel.Focus();
+        if (preview.ShowDialog() != true || !UsbReady || device != connected || state != snapshot ||
             !stillSelected() || usb.NeedsRecovery || suspended || resumePending) return;
         writing = loading = true;
         BeginReading();
@@ -101,13 +129,12 @@ public partial class MainWindow
         Backup? expected = null;
         try
         {
-            var verified = await reopen();
             if (suspended || resumePending || !stillSelected()) throw new System.IO.IOException("Selection changed.");
-            var result = await Task.Run(() => usb.ApplyProfileAsync(connected, snapshot, verified, lifetime.Token, selection));
+            var result = await Task.Run(() => apply(connected, snapshot));
             expected = Backup.Capture(connected, result, DateTimeOffset.UtcNow, true);
-            LayoutView.Accept(result);
+            AcceptDevice(result);
         }
-        catch (Exception ex) when (StorageError(ex) || ex is TimeoutException or System.ComponentModel.Win32Exception
+        catch (Exception ex) when (ProfileError(ex) || ex is TimeoutException or System.ComponentModel.Win32Exception
             or ArgumentException or OperationCanceledException or NotSupportedException)
         {
             failure = ex.Message;
@@ -140,7 +167,7 @@ public partial class MainWindow
         view.SaveKey.Content = T("Сохранить клавишу", "Save key");
         view.SaveKey.IsEnabled = available && plan != null && UsbSettings.CanSave(plan);
         view.RestoreUsb.Content = recovery ? T("Восстановить", "Recover") : T("Вернуть последнее", "Undo last save");
-        view.UsbMacro.Content = T("Макросы USB", "USB macros");
+        view.UsbMacro.Content = T("Макрос в клавиатуре…", "Keyboard macro…");
         view.UsbMacro.ToolTip = T("Выберите свободную Super A, Super B или K1–K8 либо клавишу с макросом.",
             "Select a free Super A, Super B or K1–K8, or a button with a macro.");
         view.UsbMacro.IsEnabled = MacroReady && !recovery && Keys108.Buttons.Contains((byte)view.Selected) &&
@@ -150,9 +177,18 @@ public partial class MainWindow
         view.LockTitle.Text = T("Блокировки", "Locks");
         void Lock(Button button, byte bit)
         {
-            bool active = state != null && (state.Locks & bit) != 0;
-            button.IsEnabled = available;
-            button.Content = (state == null ? "" : active ? "✓ " : "○ ") + ui.Locks(bit);
+            bool active = EditorState != null && (EditorState.Locks & bit) != 0;
+            button.IsEnabled = available || localName != null;
+            button.Tag = active ? "On" : "Off";
+            button.Content = ui.Locks(bit);
+            string hint = bit switch
+            {
+                1 => T("Меню «Пуск»", "Start menu"),
+                2 => T("Переключение окон", "Switch windows"),
+                _ => T("Закрытие окна", "Close window")
+            };
+            button.Content = $"{button.Content}    ·    {hint}    ·    " + (EditorState == null ? "—" :
+                active ? T("Заблокировано", "Blocked") : T("Разрешено", "Allowed"));
             button.ToolTip = active ? T("Снять блокировку", "Unlock") : T("Заблокировать", "Lock");
             button.SetResourceReference(BackgroundProperty, active ? "Tint" : "Page");
             button.SetResourceReference(ForegroundProperty, active ? "Accent" : "Ink");
@@ -163,19 +199,25 @@ public partial class MainWindow
         view.WriteHint.Text = writing ? T("Проверяю копию и профиль. Не отключайте USB.", "Checking backup and profile. Keep USB connected.") :
             recovery ? T("Операция прервалась. Подключите ту же клавиатуру к прежнему порту, погасите ♥ и нажмите «Восстановить».",
                 "Interrupted operation. Use the same keyboard and port, turn ♥ off and select Recover.") :
-            !ready && MacroReady ? T("Для просмотра или удаления выберите кнопку с макросом и нажмите «Макросы USB».",
-                "Select a macro button and open USB macros to view or remove it.") :
+            !ready && MacroReady ? T("Для просмотра или удаления выберите кнопку с макросом и нажмите «Макрос в клавиатуре».",
+                "Select a macro button and open Keyboard macro to view or remove it.") :
             !ready ? T("Для записи нужна одна Retro 108 по USB, прошивка 1.15 и именованный профиль без макросов с известными настройками.",
                 "Saving requires one wired Retro 108, firmware 1.15 and a named profile with known settings and no macros.") :
             plan?.Key >= 234 ? T("Обычные назначения K1–K8 доступны только в черновике.", "K1–K8 mappings are draft only.") :
             plan != null && !view.SaveKey.IsEnabled ? T("Нельзя гарантировать возврат назначения.", "Cannot safely restore this mapping.") :
             T("Погасите ♥ перед записью. Сохраняется одна клавиша или блокировка. Для применения включите ♥.",
                 "Turn ♥ off before saving one key or lock. Turn ♥ on to use the profile.");
+        LockHint.Text = view.WriteHint.Text;
     }
 
     internal async Task ChangeUsbAsync(byte? bit, Func<string, bool>? confirm = null,
         Func<UsbChange?, Task<KeyboardState>>? simulate = null, UsbChange? macroChange = null)
     {
+        if (localName != null)
+        {
+            if (bit is 1 or 2 or 4) ToggleLocalLock(localName, bit.Value);
+            return;
+        }
         bool Ready() => bit == null ? MacroReady : UsbReady;
         if (!Ready() || usb == null || state == null || device == null) return;
         var snapshot = state;
@@ -233,7 +275,7 @@ public partial class MainWindow
             verified = simulate != null ? await simulate(change) : await Task.Run(() => change == null
                 ? usb.RestoreAsync(connected, snapshot, lifetime.Token)
                 : usb.SaveAsync(connected, snapshot, change, lifetime.Token));
-            LayoutView.Accept(verified);
+            AcceptDevice(verified);
         }
         catch (Exception ex) when (StorageError(ex) || ex is TimeoutException or System.ComponentModel.Win32Exception
             or ArgumentException or OperationCanceledException or NotSupportedException)

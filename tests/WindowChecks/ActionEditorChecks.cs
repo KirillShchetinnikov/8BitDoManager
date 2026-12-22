@@ -44,8 +44,8 @@ internal static partial class Program
             var profiles = config.ChangeName("Games", true).Edit(new(13, Press.Single), null)
                 .Edit(new(14, Press.Single), new(ActionKind.Macro, "Profile Default\nWait 1")) with
                 { BaseProfile = "Default", Apps = [new(@"C:\Games\play.exe", "Games")] };
-            Verify(profiles.Find(new(13, Press.Single)) == binding && profiles.ForApp(@"c:\games\PLAY.exe") == "Games"
-                && profiles.ForApp("") == "Default", "profile inheritance and executable routing");
+            Verify(profiles.Find(new(13, Press.Single)) == null && profiles.ForApp(@"c:\games\PLAY.exe") == "Games"
+                && profiles.ForApp("") == "Default", "independent profiles and executable routing");
             var renamed = (profiles with { Active = "Default" }).ChangeName("Main", false);
             Verify(renamed.BaseProfile == "Main" && renamed.Rules.Last().Action.Steps()[0].Value == "Main",
                 "rename updates macro targets and base");

@@ -11,7 +11,8 @@ public partial class KeyboardView : UserControl
 {
     private sealed record Choice(string Name, string Shortcut, DraftAction Action);
     private readonly Dictionary<int, KeyButton> keys = [];
-    private readonly KeyboardDraft draft = new();
+    internal KeyboardDraft draft = new();
+    internal Func<int, bool>? PickLayer;
     private static readonly byte[] ComboKeys = Keys108.Remappable.Where(key => key < 0xE0)
         .Concat(Enumerable.Range(0x68, 12).Select(i => (byte)i)).ToArray();
     private Presentation ui = new(false);
@@ -40,7 +41,7 @@ public partial class KeyboardView : UserControl
             keys.Add(cap.Id, button);
             var canvas = cap.External ? Pads : Board;
             canvas.Children.Add(button);
-            button.Click += (_, _) => SelectKey(cap.Id);
+            button.Click += (_, _) => { if (PickLayer?.Invoke(cap.Id) != true) SelectKey(cap.Id); };
         }
         Actions.Checked += (_, _) => Render();
         Legends.Checked += (_, _) => Render();
@@ -92,7 +93,7 @@ public partial class KeyboardView : UserControl
         Modules.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         Fold.ToolTip = collapsed ? T("Развернуть K1–K8", "Expand K1–K8") : T("Свернуть K1–K8", "Collapse K1–K8");
         AutomationProperties.SetName(Fold, (string)Fold.ToolTip);
-        CurrentLabel.Text = bluetooth && displayed != null ? T("В кеше", "Cached") : T("На клавиатуре", "On keyboard");
+        CurrentLabel.Text = draft.Local ? T("В профиле", "In profile") : bluetooth && displayed != null ? T("В кеше", "Cached") : T("На клавиатуре", "On keyboard");
         Undo.Content = T("↶  Отменить", "↶  Undo");
         AddCombo.Content = T("Выбрать", "Choose");
         AutomationProperties.SetName(Modifier, T("Модификатор", "Modifier"));
@@ -127,7 +128,7 @@ public partial class KeyboardView : UserControl
             KeyCode.Text = cap.Editable ? $"HID 0x{code:X2}" : "Retro 108";
             Actual.Text = original;
             Actual.ToolTip = description;
-            Choose.IsEnabled = cap.Editable && state != null;
+            Choose.IsEnabled = cap.Editable && state != null && (!draft.Local || !state.MacroKeys.Contains(code));
             ChoiceIcon.Text = edit == null ? "\uE70F" : "\uE765";
             var plan = PlanFor(code);
             DraftLabel.Text = plan == null ? T("В черновике", "Draft") : plan.UsbTested

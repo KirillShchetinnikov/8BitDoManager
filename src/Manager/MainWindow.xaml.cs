@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     private bool pending;
     private bool saveFailed;
     private readonly BackupHistory? history;
-    private readonly LocalProfiles? profiles;
+
     private Backup? current;
     private Exception? backupError;
     private Exception? cacheError;
@@ -56,18 +56,19 @@ public partial class MainWindow : Window
         this.readBluetooth = readBluetooth ?? BluetoothReader.ReadAsync;
         this.history = history;
         software = actions ?? new();
-        actionStore = new(Path.Combine(ManagerPaths.Data, "Actions.json"));
+        actionStore = new(Path.Combine(profiles?.Folder ?? Path.Combine(ManagerPaths.Data, "Profiles"), "Unified.json"));
         usb = history == null ? null : new UsbSettings(history);
-        this.profiles = profiles;
+
         this.save = save ?? (value => value.Save());
         settings = preferences;
         ui = new Presentation(settings.English);
         InitializeComponent();
         Keyboard.Source = KeyboardPreview.Image;
         InputSource = new KeyLighting(LayoutView);
+        SetupPages();
         SetupActions();
         SetupTest();
-        Profiles.ApplyUsb.Click += async (_, _) => await WriteProfileAsync();
+        SetupLibrary(profiles != null);
         Backups.CanRestore = (source, selection) =>
         {
             if (!UsbReady || usb!.NeedsRecovery || suspended || resumePending) return false;
@@ -91,6 +92,7 @@ public partial class MainWindow : Window
                 e.Cancel = true;
                 Hide();
             }
+            else if (!ConfirmDraftExit()) { Exiting = false; e.Cancel = true; }
         };
         LayoutView.Fold.Click += (_, _) =>
         {
@@ -108,7 +110,7 @@ public partial class MainWindow : Window
         Activated += (_, _) => UpdateLighting();
         Deactivated += (_, _) => UpdateLighting();
         Loaded += async (_, _) => await LoadAsync(true);
-        Closed += (_, _) => { debounce.Stop(); lifetime.Cancel(); StopActions(); InputSource.Disable(); };
+        Closed += (_, _) => { maintenance?.Close(); ResetBindings(); debounce.Stop(); lifetime.Cancel(); StopActions(); InputSource.Disable(); };
         debounce.Tick += async (_, _) => { debounce.Stop(); await ReconnectAsync(); };
         InputBindings.Add(new KeyBinding(NavigationCommands.Refresh, Key.F5, ModifierKeys.None));
         CommandBindings.Add(new CommandBinding(NavigationCommands.Refresh, Refresh));
@@ -199,15 +201,15 @@ public partial class MainWindow : Window
             problem = null;
             backupError = null;
             cacheError = null;
+            if (lastProfile == null && history != null)
+            {
+                try { lastProfile = await Task.Run(() => history.LatestProfileAsync(token), token); }
+                catch (Exception ex) when (StorageError(ex)) { cacheError = ex; }
+            }
             if (next?.IsBluetooth == true)
             {
                 nextBluetooth = await Task.Run(() => readBluetooth(next, token), token);
                 token.ThrowIfCancellationRequested();
-                if (lastProfile == null && history != null)
-                {
-                    try { lastProfile = await Task.Run(() => history.LatestProfileAsync(token), token); }
-                    catch (Exception ex) when (StorageError(ex)) { cacheError = ex; }
-                }
             }
             else if (next?.CanRead == true)
             {
@@ -256,7 +258,7 @@ public partial class MainWindow : Window
         Render();
         if (history != null && Backups.Visibility == Visibility.Visible)
             await Backups.ReloadAsync(history, token, manual ? saved : null);
-        if (Profiles.Visibility == Visibility.Visible) await LoadProfilesAsync();
+
     }
 
     private void BeginReading()
@@ -264,7 +266,7 @@ public partial class MainWindow : Window
         busy = true;
         UpdateRefreshButton();
         Backups.SetContext(ui, current, busy);
-        Profiles.SetContext(ui, current, busy, MultipleKeyboards);
+        RefreshCard();
         LayoutView.BeginReading();
         UpdateLighting();
         Status.Text = T("Чтение устройства…", "Reading device…");
@@ -281,8 +283,10 @@ public partial class MainWindow : Window
     {
         settings = settings with { English = !settings.English };
         ui = new Presentation(settings.English);
+        ResetBindings();
         if (batteryLog != null) RefreshSwitcher();
         SavePreferences();
+        if (SettingsPage.IsVisible) ShowSettings();
     }
 
     private void SavePreferences()
@@ -318,13 +322,13 @@ public partial class MainWindow : Window
     {
         UpdateCaption();
         Backups.SetContext(ui, current, busy);
-        Profiles.SetContext(ui, current, busy, MultipleKeyboards);
-        ServiceButton.ToolTip = T("Обслуживание", "Maintenance");
-        LanguageButton.Content = settings.English ? "RU" : "EN";
+        RefreshCard();
+        ServiceButton.ToolTip = T("Настройки", "Settings");
         LanguageButton.ToolTip = settings.English ? "Русский" : "English";
-        ThemeButton.Content = settings.Dark ? "\uE706" : "\uE708";
         ThemeButton.ToolTip = settings.Dark ? T("Светлая тема", "Light mode") : T("Тёмная тема", "Dark mode");
         System.Windows.Automation.AutomationProperties.SetName(ThemeButton, (string)ThemeButton.ToolTip);
+        LanguageButton.Content = settings.English ? "Language · EN" : "Язык · RU";
+        ThemeButton.Content = T("Тема · ", "Theme · ") + (settings.Dark ? T("Тёмная", "Dark") : T("Светлая", "Light"));
         UpdateRefreshButton();
         RenderDevice();
     }
@@ -341,15 +345,16 @@ public partial class MainWindow : Window
     {
         var profile = DisplayedProfile;
         var cached = CachedProfile;
+        var home = profile ?? lastProfile?.State;
         CacheNote.Visibility = cached != null && (DevicePanel.Visibility == Visibility.Visible ||
-            LayoutView.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+            localName == null && LayoutView.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
         CacheNote.Text = "";
         if (cached != null)
         {
             string source = cached.Device.Product == 0x520A ? T("Приёмник 2,4 ГГц", "2.4 GHz receiver") : "USB";
             string time = cached.CapturedAt.LocalDateTime.ToString("dd.MM.yyyy HH:mm:ss");
-            CacheNote.Text = T($"Профиль из кеша   ·   {source}   ·   Прочитан {time}",
-                               $"Cached profile   ·   {source}   ·   Read {time}");
+            CacheNote.Text = T($"Профиль из кеша · последняя Retro 108   ·   {source}   ·   Прочитан {time}",
+                               $"Cached profile · last Retro 108   ·   {source}   ·   Read {time}");
             CacheNote.ToolTip = T("Чтобы обновить профиль, подключитесь по USB или через приёмник и нажмите F5.",
                                   "To update the profile, connect via USB or the receiver and press F5.");
         }
@@ -368,7 +373,7 @@ public partial class MainWindow : Window
         bool receiver = device is { CanRead: true, IsReceiver: true };
         Status.Foreground = (Brush)Resources[connected ? "Online" : "Muted"];
         Dot.Fill = Status.Foreground;
-        Model.Text = receiver ? "Retro 108" : device?.Model ?? "8BitDo";
+        Model.Text = receiver ? "Retro 108" : device?.Model ?? "8BitDo Retro 108";
         Status.Text = busy ? T("Чтение устройства…", "Reading device…") :
             receiver && problem != null ? T("Обнаружен приёмник 2,4 ГГц", "2.4 GHz receiver detected") :
             problem != null ? T("Ошибка чтения", "Read failed") :
@@ -378,7 +383,7 @@ public partial class MainWindow : Window
             ready ? T("Подключена по USB", "Connected via USB") :
             T("Обнаружено устройство", "Device detected");
         Keyboard.Opacity = connected ? 1 : .45;
-        Keyboard.Visibility = device is { Product: not 0x5209 } && !receiver ? Visibility.Hidden : Visibility.Visible;
+        Keyboard.Visibility = device is { Product: not 0x5209, IsBluetooth: false } && !receiver ? Visibility.Hidden : Visibility.Visible;
 
         Detail.Text = device == null ? T("Подключите Retro 108 по USB, Bluetooth или 2,4 ГГц", "Connect a Retro 108 via USB, Bluetooth or 2.4 GHz") :
             $"{device.Vendor:X4} : {device.Product:X4}   /   " +
@@ -394,7 +399,9 @@ public partial class MainWindow : Window
         Battery.ToolTip = device?.IsBluetooth == true ? null :
             T("Предварительная оценка. Шкала ещё не проверена при разном заряде.",
             "Preliminary estimate. The scale has not been verified at different charge levels.");
-        Profile.Text = profile == null ? "—" : string.IsNullOrWhiteSpace(profile.Profile) ? T("Нет имени", "No name") : profile.Profile;
+        Profile.Text = home == null ? "—" : string.IsNullOrWhiteSpace(home.Profile) ? T("Нет имени", "No name") : home.Profile;
+        if (state == null && lastProfile != null)
+            ProfileLabel.Text = T("Последнее чтение", "Last reading") + $" · {lastProfile.CapturedAt.LocalDateTime:g}";
         Profile.ToolTip = profile == null ? null : Profile.Text + "\n" +
             T("Состояние ♥ не передаётся. Проверьте индикатор на клавиатуре.",
               "The ♥ switch state is unavailable. Check the keyboard indicator.");
@@ -428,7 +435,7 @@ public partial class MainWindow : Window
         if (cacheError != null && backupError == null)
             warning += bluetooth != null ? T(" Не удалось открыть кеш профиля.", " Could not open the profile cache.") :
                 T(" Не удалось сохранить кеш профиля.", " Could not save the profile cache.");
-        if (LayoutView.SetContext(ui, device, state, busy, settings.ExternalCollapsed, Status.Text, bluetooth, cached?.State))
+        if (SetEditorContext())
             warning += T(" Черновик сброшен. Данные клавиатуры изменились или недоступны.",
                          " Draft cleared. Keyboard settings changed or are unavailable.");
         RenderNavigation();
@@ -440,18 +447,18 @@ public partial class MainWindow : Window
             bluetooth != null ? T("Для чтения профиля и макросов используйте USB или приёмник 2,4 ГГц.",
                                   "Use USB or the 2.4 GHz receiver to read the profile and macros.") :
             T("Нет данных", "No data");
-        Empty.Visibility = profile != null ? Visibility.Collapsed : Visibility.Visible;
-        All.IsEnabled = Additional.IsEnabled = profile != null;
+        Empty.Visibility = EditorState != null ? Visibility.Collapsed : Visibility.Visible;
+        All.IsEnabled = Additional.IsEnabled = EditorState != null;
         RenderRows();
     }
 
     private void Filter(object sender, RoutedEventArgs e)
     {
-        if (DisplayedProfile == null) return;
+        if (EditorState == null) return;
         Scroller.ScrollToHome();
         RenderRows();
     }
 
-    private void RenderRows() => Mappings.ItemsSource = DisplayedProfile is { } profile
+    private void RenderRows() => Mappings.ItemsSource = EditorState is { } profile
         ? ui.Rows(profile, Additional.IsChecked == true).ToArray() : null;
 }

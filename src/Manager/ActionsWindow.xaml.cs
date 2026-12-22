@@ -7,6 +7,17 @@ namespace BitDo.Manager;
 
 public partial class ActionsWindow : Window
 {
+    internal Action<ActionSettings>? OnDraft;
+    internal Action? OnSave;
+    private readonly MainWindow host;
+    internal bool TryLayer(int id)
+    {
+        int i = Array.IndexOf(ActionSettings.LayerKeys, id);
+        if (Mode.SelectedIndex != (int)Press.Layer || i < 0) return false;
+        LayerKey.SelectedIndex = i;
+        return true;
+    }
+
     private readonly Presentation ui;
     private readonly Dictionary<int, int> routes;
     private readonly ActionStore store;
@@ -23,6 +34,7 @@ public partial class ActionsWindow : Window
     internal ActionsWindow(MainWindow owner, Presentation ui, ActionSettings settings, ActionStore store,
         Dictionary<int, int> routes, int selected, bool enabled, bool bluetooth, bool captureWheel = false, bool captureLayers = false)
     {
+        host = owner;
         this.ui = ui;
         this.store = store;
         this.routes = routes;
@@ -80,8 +92,8 @@ public partial class ActionsWindow : Window
         Confirm.Content = T("Сохранить и закрыть", "Save and close");
         Browse.ToolTip = T("Выбрать файл", "Select file");
         Folder.ToolTip = T("Выбрать папку", "Select folder");
-        presses = T("Одиночное|Двойное|Длительное|Удержание|Отпускание|Вместе|Слой",
-            "Single|Double|Long press|Hold|Release|Chord|Layer").Split('|');
+        presses = T("Одиночное|Двойное|Длительное|Удержание|Отпускание|Вместе|С другой клавишей (слой)",
+            "Single|Double|Long press|Hold|Release|Chord|With another key (layer)").Split('|');
         kinds = T("Клавиши|Приложение|Файл или папка|Сайт|Команда Windows|Вставка текста|Окно|Воспроизведение|Микрофон|Аудиоустройства|Макрос|Переключить профиль|Home Assistant",
             "Keystroke|Application|File or folder|Website|Windows command|Insert text|Window|Playback|Microphone|Audio devices|Macro|Switch profile|Home Assistant").Split('|');
         SourceButton.ItemsSource = Enumerable.Range(13, 10).Select(Label).ToArray();
@@ -113,7 +125,7 @@ public partial class ActionsWindow : Window
         Executables.ItemsSource = Settings.Apps.Where(a => a.Profile == Settings.Active).Select(a => a.Path).ToArray();
         Executables.SelectedIndex = 0;
         DropApp.IsEnabled = Executables.Items.Count > 0;
-        var items = Settings.Rules.Where(r => r.Profile == Settings.Active || r.Profile == Settings.BaseProfile)
+        var items = Settings.Rules.Where(r => r.Profile == Settings.Active)
             .OrderByDescending(r => r.Profile == Settings.Active).DistinctBy(r => r.Gesture).Select(r =>
         {
             var g = r.Gesture;
@@ -143,7 +155,7 @@ public partial class ActionsWindow : Window
             else if (sender == AddApp)
             {
                 var dialog = new OpenFileDialog { Filter = "EXE|*.exe" };
-                if (dialog.ShowDialog(this) != true) return;
+                if (dialog.ShowDialog(host) != true) return;
                 var edit = Settings with { Apps = [.. Settings.Apps, new(dialog.FileName, Settings.Active)] };
                 edit.Validate();
                 Settings = edit;
@@ -183,7 +195,15 @@ public partial class ActionsWindow : Window
         }
     }
 
-    private ActionSettings WithWheel() => Settings with { Wheel = new WheelOptions { Step = Step.SelectedIndex + 1,
+    internal void TrackWheel()
+    {
+        void Changed(object sender, RoutedEventArgs e) => OnDraft?.Invoke(WithWheel());
+        Reverse.Click += Changed;
+        Step.SelectionChanged += Changed;
+        foreach (var target in targets) target.SelectionChanged += Changed;
+    }
+
+    internal ActionSettings WithWheel() => Settings with { Wheel = new WheelOptions { Step = Step.SelectedIndex + 1,
         Reverse = Reverse.IsChecked == true, Targets = targets.Select(b => (WheelTarget)b.SelectedIndex).ToArray() } };
 
     private void SelectProfile(object sender, SelectionChangedEventArgs e)
@@ -210,9 +230,12 @@ public partial class ActionsWindow : Window
 
     private void SelectRule(object sender, SelectionChangedEventArgs e)
     {
-        if (Rules.SelectedItem is not Entry item) return;
+        if (Rules.SelectedItem is Entry item) SelectBinding(item.Rule.Gesture);
+    }
+
+    internal void SelectBinding(ButtonGesture g)
+    {
         updating = true;
-        var g = item.Rule.Gesture;
         SourceButton.SelectedIndex = g.Key - 13;
         Mode.SelectedIndex = (int)g.Press;
         if (g.Press == Press.Layer) LayerKey.SelectedIndex = Array.IndexOf(ActionSettings.LayerKeys, g.Other);
@@ -311,7 +334,7 @@ public partial class ActionsWindow : Window
     {
         try
         {
-            var editor = new MacroWindow(this, ui, Settings.Profiles, Argument.Text);
+            var editor = new MacroWindow(host, ui, Settings.Profiles, Argument.Text);
             if (editor.ShowDialog() == true) Argument.Text = editor.Result;
         }
         catch (InvalidDataException ex) { Message.Text = ex.Message; }
@@ -327,6 +350,7 @@ public partial class ActionsWindow : Window
             var edit = Settings.Edit(Selection, Current());
             edit.Validate();
             Settings = edit;
+            OnDraft?.Invoke(WithWheel());
             initial = Current();
             RefreshList();
             Remove.IsEnabled = true;
@@ -341,6 +365,7 @@ public partial class ActionsWindow : Window
     private void RemoveRule(object sender, RoutedEventArgs e)
     {
         Settings = Settings.Edit(Selection, null);
+        OnDraft?.Invoke(WithWheel());
         RefreshList();
         ShowAction();
     }
@@ -355,6 +380,7 @@ public partial class ActionsWindow : Window
         try
         {
             Settings = WithWheel();
+            if (OnSave != null) { OnDraft?.Invoke(Settings); OnSave(); return; }
             store.Save(Settings);
             DialogResult = true;
         }

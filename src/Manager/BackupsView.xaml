@@ -3,14 +3,15 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     FontSize="15" Foreground="{DynamicResource Ink}">
     <DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,15">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <TextBlock x:Name="Title" FontSize="24" FontWeight="SemiBold"/>
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+            <WrapPanel HorizontalAlignment="Left" Margin="0,6,0,0">
                 <Button x:Name="OpenButton" Click="OpenFile" Background="{DynamicResource Card}"/>
                 <Button x:Name="ExportButton" Click="Export" Background="{DynamicResource Card}"/>
+                <Button x:Name="ToProfile" Margin="4,0"/>
                 <Button x:Name="CreateButton" Foreground="{DynamicResource OnAccent}" Background="{DynamicResource Accent}"/>
-            </StackPanel>
-        </DockPanel>
+            </WrapPanel>
+        </StackPanel>
         <TextBlock x:Name="Feedback" DockPanel.Dock="Top" Margin="0,0,0,10" TextWrapping="Wrap"
                    Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="Location" DockPanel.Dock="Bottom" Margin="0,12,0,0" Style="{DynamicResource Hint}"
@@ -26,7 +27,7 @@
                     <TextBlock x:Name="HistoryTitle" DockPanel.Dock="Top" Margin="8,0,0,12" FontSize="18" FontWeight="SemiBold"/>
                     <Grid>
                         <TextBlock x:Name="NoEntries" Margin="8" Style="{DynamicResource Hint}" TextWrapping="Wrap"/>
-                        <ListBox x:Name="History" Background="Transparent" BorderThickness="0" Padding="0"
+                        <ListBox ScrollViewer.VerticalScrollBarVisibility="Visible" x:Name="History" Background="Transparent" BorderThickness="0" Padding="0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="SelectionChanged"
                                  AutomationProperties.Name="{Binding Text, ElementName=HistoryTitle}"
                                  ItemContainerStyle="{DynamicResource FileItem}" ItemTemplate="{DynamicResource FileLabel}">
@@ -62,7 +63,7 @@
                             <TextBlock x:Name="SavedLabel" Grid.Column="2" Style="{DynamicResource Hint}"/>
                             <TextBlock x:Name="ResultLabel" Grid.Column="3" Style="{DynamicResource Hint}"/>
                         </Grid>
-                        <ScrollViewer x:Name="TableScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer x:Name="TableScroller" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="Rows"/>
                         </ScrollViewer>
                     </DockPanel>

@@ -9,6 +9,7 @@
             <Setter Property="Margin" Value="0,6"/>
         </Style>
         <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
@@ -19,14 +20,15 @@
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
     </Window.Resources>
-    <DockPanel Margin="18">
+    <DockPanel Margin="0">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <Button x:Name="Confirm" DockPanel.Dock="Right" Click="Save" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
             <Button x:Name="Dismiss" DockPanel.Dock="Right" IsCancel="True" Margin="0,0,8,0"/>
             <TextBlock x:Name="Status" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite"/>
         </DockPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
+        <TabControl x:Name="Sections" Background="Transparent" BorderThickness="0">
+            <TabItem x:Name="GeneralTab"><ScrollViewer VerticalScrollBarVisibility="Visible"><StackPanel>
+                <ContentControl x:Name="AppearanceHost"/>
                 <Border Style="{StaticResource Section}">
                     <StackPanel>
                         <TextBlock x:Name="StartupTitle" FontSize="18" FontWeight="SemiBold"/>
@@ -38,13 +40,10 @@
                             <ComboBox x:Name="TrayIconMode" VerticalContentAlignment="Center"
                                       AutomationProperties.LabeledBy="{Binding ElementName=TrayIconLabel}"/>
                         </DockPanel>
-                        <DockPanel Margin="0,6,0,0">
-                            <Button x:Name="OpenLog" DockPanel.Dock="Right" Click="ShowLog"/>
-                            <TextBlock x:Name="LogLabel" Margin="0,0,12,0"/>
-                            <ComboBox x:Name="Level" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
-                        </DockPanel>
                     </StackPanel>
                 </Border>
+            </StackPanel></ScrollViewer></TabItem>
+            <TabItem x:Name="UpdatesTab"><ScrollViewer VerticalScrollBarVisibility="Visible"><StackPanel>
                 <Border Style="{StaticResource Section}">
                     <StackPanel>
                         <DockPanel>
@@ -55,6 +54,8 @@
                         <Button x:Name="OpenRelease" Click="ShowRelease" HorizontalAlignment="Left" Visibility="Collapsed"/>
                     </StackPanel>
                 </Border>
+            </StackPanel></ScrollViewer></TabItem>
+            <TabItem x:Name="FirmwareTab"><ScrollViewer VerticalScrollBarVisibility="Visible"><StackPanel>
                 <Border Style="{StaticResource Section}">
                     <StackPanel>
                         <DockPanel>
@@ -71,7 +72,14 @@
                         <TextBlock x:Name="ArchiveResult" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
-            </StackPanel>
-        </ScrollViewer>
+            </StackPanel></ScrollViewer></TabItem>
+            <TabItem x:Name="LogTab"><Border Style="{StaticResource Section}" VerticalAlignment="Top">
+                        <DockPanel Margin="0,6,0,0">
+                            <Button x:Name="OpenLog" DockPanel.Dock="Right" Click="ShowLog"/>
+                            <TextBlock x:Name="LogLabel" Margin="0,0,12,0"/>
+                            <ComboBox x:Name="Level" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                        </DockPanel>
+            </Border></TabItem>
+        </TabControl>
     </DockPanel>
 </Window>

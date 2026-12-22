@@ -78,7 +78,48 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Background" Value="{DynamicResource Card}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border Background="{TemplateBinding Background}" Margin="0,0,6,9" Padding="16,11" CornerRadius="8">
+                            <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Accent}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <ControlTemplate x:Key="LockSwitch" TargetType="Button">
+            <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="10" BorderThickness="2" Padding="14,8">
+                <DockPanel>
+                    <Border x:Name="Track" DockPanel.Dock="Right" Width="48" Height="26" CornerRadius="13" Background="#777579">
+                        <Ellipse x:Name="Thumb" Width="20" Height="20" HorizontalAlignment="Left" Fill="White" Margin="3"/>
+                    </Border>
+                    <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" Foreground="{TemplateBinding Foreground}" Margin="0,0,10,0"/>
+                </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="Tag" Value="On">
+                    <Setter TargetName="Track" Property="Background" Value="#26765E"/>
+                    <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Line}"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".65"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
         <Style TargetType="ScrollBar">
+            <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0"/></Trigger></Style.Triggers>
             <Setter Property="Width" Value="16"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -257,7 +298,6 @@
                     <TextBlock Text="&#xEA18;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#CEC9C4" Margin="0,0,7,0"/>
                     <TextBlock x:Name="ReadOnlyLabel" Foreground="#CEC9C4" FontSize="13"/>
                     <Border Width="1" Height="20" Background="#55515B" Margin="18,0,8,0"/>
-                    <Button x:Name="ServiceButton" Style="{StaticResource CaptionButton}" Content="&#xE713;" Click="OpenMaintenance"/>
                     <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize"/>
                     <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Click="ToggleMaximize"/>
                     <Button x:Name="CloseButton" Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="CloseWindow"
@@ -276,38 +316,8 @@
                     <Button x:Name="DeviceButton" Tag="&#xE7F8;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="KeyboardButton" Tag="&#xE765;" Click="Navigate" Style="{StaticResource Nav}"/>
                     <Button x:Name="ProfilesButton" Tag="&#xE8F1;" Click="Navigate" Style="{StaticResource Nav}"/>
-                    <Button x:Name="DiagnosticsButton" Tag="&#xE9D9;" Click="Navigate" Style="{StaticResource Nav}"/>
-                    <Button x:Name="BackupsButton" Tag="&#xE8B7;" Click="Navigate" Style="{StaticResource Nav}"/>
                 </StackPanel>
-                <Border x:Name="DraftPanel" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,8" Padding="0,13,0,0"
-                        BorderThickness="0,1,0,0" BorderBrush="#4D484E">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" x:Name="DraftHeading" Orientation="Horizontal" Margin="7,0,7,9">
-                            <TextBlock x:Name="DraftTitle" Foreground="#FFF4E4" FontSize="17" FontWeight="SemiBold"/>
-                            <Border Background="#FFBF69" CornerRadius="6" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="DraftCount" FontWeight="SemiBold" Foreground="#302328"/>
-                            </Border>
-                        </StackPanel>
-                        <Button x:Name="ClearDraft" DockPanel.Dock="Bottom" Click="ClearEdits" Style="{StaticResource SideButton}"
-                                Background="Transparent" Foreground="#CEC9C4" FontSize="14" HorizontalAlignment="Left"/>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <WrapPanel x:Name="DraftItems"/>
-                        </ScrollViewer>
-                    </DockPanel>
-                </Border>
-                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" x:Name="Footer" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="RefreshButton" Click="Refresh" Style="{StaticResource SideButton}" Padding="8,0" Width="126">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" Foreground="#FFF4E4"/>
-                            <TextBlock x:Name="RefreshLabel" Margin="8,0,0,0" Foreground="#FFF4E4"/>
-                        </StackPanel>
-                    </Button>
-                    <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
-                        <Button x:Name="LanguageButton" Click="ChangeLanguage" Style="{StaticResource SideButton}" Width="38" Padding="0"/>
-                        <Button x:Name="ThemeButton" Click="ChangeTheme" Style="{StaticResource SideButton}"
-                                FontSize="17" FontFamily="Segoe MDL2 Assets" Width="38" Padding="0" Margin="6,0,0,0"/>
-                    </StackPanel>
-                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" x:Name="Footer"><Button x:Name="ServiceButton" Style="{StaticResource Nav}" Tag="&#xE713;" Click="Navigate"/></StackPanel>
             </Grid>
         </Border>
         <DockPanel Background="{StaticResource Dots}">
@@ -316,8 +326,16 @@
         <TextBlock x:Name="CacheNote" DockPanel.Dock="Top" TextWrapping="Wrap" FontWeight="SemiBold"
                    Background="{DynamicResource Tint}" Foreground="{DynamicResource Ink}" Padding="24,6"
                    Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
-        <Grid x:Name="Workspace" Margin="24,21,24,21">
-          <ScrollViewer x:Name="Diagnostics" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <DockPanel x:Name="Workspace" Margin="24,21,24,21">
+          <WrapPanel x:Name="KeyTabs" DockPanel.Dock="Top"><ComboBox x:Name="SourcePicker" Width="239" Height="36" Margin="0,0,10,6" VerticalContentAlignment="Center"/><Button x:Name="AssignmentsButton" Click="Navigate" Margin="0,0,6,6"/><Button x:Name="LocksTabButton" Click="Navigate" Margin="0,0,6,6"/><Button x:Name="DiagnosticsButton" Click="Navigate" Margin="0,0,6,6"/></WrapPanel>
+          <WrapPanel x:Name="ProfileTabs" DockPanel.Dock="Top"><Button x:Name="LibraryButton" Click="Navigate" Margin="0,0,6,6"/><Button x:Name="BackupsButton" Click="Navigate" Margin="0,0,6,6"/></WrapPanel>
+          <WrapPanel x:Name="LocalTools" DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button x:Name="SaveLocal" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+            <Button x:Name="ApplyLocal" Margin="8,0"/>
+            <TextBlock x:Name="LocalHint" MaxWidth="340" TextWrapping="Wrap" Style="{StaticResource Hint}"/>
+          </WrapPanel>
+          <Grid>
+          <ScrollViewer x:Name="Diagnostics" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
             <StackPanel>
               <Border Style="{StaticResource Panel}">
                 <StackPanel>
@@ -336,32 +354,30 @@
                   <TextBlock x:Name="TestBounce" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
-                <StackPanel>
-                  <TextBlock x:Name="PowerTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                  <ProgressBar x:Name="PowerBar" Maximum="100" Height="8" Margin="0,10,0,8" Foreground="#248867"/>
-                  <TextBlock x:Name="PowerHint" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
-                  <Expander x:Name="PowerHistory" Foreground="{DynamicResource Ink}" Margin="0,10,0,0">
-                    <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto">
-                      <TextBlock x:Name="PowerRows" FontFamily="Consolas" Margin="0,8,0,0"/>
-                    </ScrollViewer>
-                  </Expander>
-                </StackPanel>
-              </Border>
             </StackPanel>
           </ScrollViewer>
-          <local:KeyboardView x:Name="LayoutView"/>
+          <local:KeyboardView x:Name="LayoutView" Visibility="Collapsed"/>
+          <ContentControl x:Name="SettingsPage" Visibility="Collapsed"/>
+          <ScrollViewer VerticalScrollBarVisibility="Visible" x:Name="LockPage" Visibility="Collapsed"><StackPanel><Border Style="{StaticResource Panel}"><StackPanel x:Name="LockList"/></Border><TextBlock x:Name="LockHint" TextWrapping="Wrap" Margin="0,12"/></StackPanel></ScrollViewer>
           <local:ProfilesView x:Name="Profiles" Visibility="Collapsed"/>
           <local:BackupsView x:Name="Backups" Visibility="Collapsed"/>
-          <Grid x:Name="DevicePanel" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <Border Grid.Row="0" Style="{StaticResource Panel}" Padding="24,18">
+          <ScrollViewer VerticalScrollBarVisibility="Visible" x:Name="DevicePanel">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,16">
+              <Button x:Name="RefreshButton" Click="Refresh" DockPanel.Dock="Right" Padding="8,0" Width="126">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" Foreground="{DynamicResource Ink}"/>
+                            <TextBlock x:Name="RefreshLabel" Margin="8,0,0,0" Foreground="{DynamicResource Ink}"/>
+                        </StackPanel>
+                    </Button>
+
+              <TextBlock x:Name="HomeTitle" FontSize="26" FontWeight="SemiBold"/>
+            </DockPanel>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Panel}" Padding="20,18" Margin="0,0,12,0">
                 <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="10" Height="10" x:Name="Dot" Margin="0,0,9,0"/>
@@ -371,17 +387,31 @@
                         <WrapPanel>
                             <TextBlock x:Name="Revision" Margin="0,0,20,0"/>
                             <TextBlock x:Name="Firmware" Margin="0,0,20,0"/>
-                            <TextBlock x:Name="Battery"/>
+
                         </WrapPanel>
                         <TextBlock x:Name="Detail" Style="{StaticResource Hint}" FontFamily="Consolas" Margin="0,10,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <Image x:Name="Keyboard" Grid.Column="1" Margin="12,0,0,0" MaxHeight="178" Stretch="Uniform"
-                           HorizontalAlignment="Right" IsHitTestVisible="False" AutomationProperties.Name="Retro 108"/>
+                    <Image x:Name="Keyboard" Grid.Row="1" Margin="0,18,0,0" MaxHeight="178" Stretch="Uniform"
+                           HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.Name="Retro 108"/>
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" Margin="0,14">
+                          <Border Style="{StaticResource Panel}" Grid.Column="1">
+                <StackPanel>
+                  <TextBlock x:Name="PowerTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="Battery" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource Online}" Margin="0,10,0,0"/>
+                  <ProgressBar x:Name="PowerBar" Maximum="100" Height="8" Margin="0,10,0,8" Foreground="#248867"/>
+                  <TextBlock x:Name="PowerHint" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+                  <Expander x:Name="PowerHistory" Foreground="{DynamicResource Ink}" Margin="0,10,0,0">
+                    <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Visible">
+                      <TextBlock x:Name="PowerRows" FontFamily="Consolas" Margin="0,8,0,0"/>
+                    </ScrollViewer>
+                  </Expander>
+                </StackPanel>
+              </Border>
+            </Grid>
+            <Grid Margin="0,14">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/>
+                    <ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/>
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource Panel}">
                     <StackPanel>
@@ -390,19 +420,16 @@
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource Panel}">
-                    <StackPanel>
-                        <TextBlock x:Name="LocksLabel" Style="{StaticResource Hint}"/>
-                        <TextBlock x:Name="Locks" Style="{StaticResource Value}"/>
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="4" Style="{StaticResource Panel}">
-                    <StackPanel>
-                        <TextBlock x:Name="MacrosLabel" Style="{StaticResource Hint}"/>
-                        <TextBlock x:Name="Macros" Style="{StaticResource Value}"/>
-                    </StackPanel>
+                  <StackPanel><TextBlock x:Name="WindowsTitle" Style="{StaticResource Hint}"/><TextBlock x:Name="ActiveWindows" Style="{StaticResource Value}"/></StackPanel>
                 </Border>
             </Grid>
-            <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="0,0,0,9">
+          </StackPanel></ScrollViewer>
+          <StackPanel x:Name="EditorBottom" Visibility="Collapsed">
+            <WrapPanel Visibility="Collapsed"><TextBlock x:Name="LocksLabel"/><TextBlock x:Name="Locks" Margin="6,0,20,0"/><TextBlock x:Name="MacrosLabel"/><TextBlock x:Name="Macros" Margin="6,0,0,0" TextWrapping="Wrap"/></WrapPanel>
+            <Expander x:Name="Summary" Foreground="{DynamicResource Ink}" Margin="0,8">
+              <Expander.Header><WrapPanel><Button x:Name="MapTab" Click="ShowRows"/><Button x:Name="DraftTab" Click="ShowRows" Margin="8,0"/></WrapPanel></Expander.Header>
+              <Grid>
+            <Border x:Name="MapPanel" MaxHeight="330" Style="{StaticResource Panel}" Padding="0,0,0,9">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="20,12,16,12">
                         <TextBlock x:Name="MappingLabel" FontSize="21" FontWeight="SemiBold"/>
@@ -419,15 +446,45 @@
                     </Grid>
                     <Grid>
                         <TextBlock x:Name="Empty" HorizontalAlignment="Center" Style="{StaticResource Hint}"/>
-                        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
 
-                            <ItemsControl x:Name="Mappings" ItemTemplate="{StaticResource MappingRow}"/>
+                            <StackPanel>
+                            <ItemsControl x:Name="WindowsRows"/>
+                            <ItemsControl x:Name="Mappings" PreviewMouseLeftButtonUp="SelectMapping" Cursor="Hand" ItemTemplate="{StaticResource MappingRow}"/>
+                            </StackPanel>
                         </ScrollViewer>
                     </Grid>
                 </DockPanel>
             </Border>
+
+                <Border x:Name="DraftPanel" Background="#302C31" MaxHeight="260" Margin="0,16,0,8" Padding="0,13,0,0"
+                        BorderThickness="0,1,0,0" BorderBrush="#4D484E">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" x:Name="DraftHeading" Orientation="Horizontal" Margin="7,0,7,9">
+                            <TextBlock x:Name="DraftTitle" Foreground="#FFF4E4" FontSize="17" FontWeight="SemiBold"/>
+                            <Border Background="#FFBF69" CornerRadius="6" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="DraftCount" FontWeight="SemiBold" Foreground="#302328"/>
+                            </Border>
+                        </StackPanel>
+                        <Button x:Name="ClearDraft" DockPanel.Dock="Bottom" Click="ClearEdits" Style="{StaticResource SideButton}"
+                                Background="Transparent" Foreground="#CEC9C4" FontSize="14" HorizontalAlignment="Left"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+                            <WrapPanel x:Name="DraftItems"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+              </Grid>
+            </Expander>
+          </StackPanel>
+          <StackPanel x:Name="Appearance" Visibility="Collapsed" Orientation="Horizontal" Margin="0,0,0,12">
+<Button x:Name="LanguageButton" Click="ChangeLanguage"  MinWidth="148" Padding="0"/>
+                        <Button x:Name="ThemeButton" Click="ChangeTheme"
+                                 MinWidth="148" Padding="0" Margin="6,0,0,0"/>
+
+          </StackPanel>
           </Grid>
-        </Grid>
+        </DockPanel>
         </DockPanel>
     </DockPanel>
 </Window>
