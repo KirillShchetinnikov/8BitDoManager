@@ -1,11 +1,14 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace BitDo.Manager;
+
+internal sealed record AppRelease(Version Version, string Page);
 
 internal sealed record FirmwareFile(Version Version, string Date, string Notes, Uri Url, int Size, string Digest)
 {
@@ -14,7 +17,7 @@ internal sealed record FirmwareFile(Version Version, string Date, string Notes, 
 
 internal sealed class Updates(HttpClient client)
 {
-    internal const string Releases = "https://github.com/KirillShchetinnikov/8BitDO/releases/latest";
+    private const string Repository = "KirillShchetinnikov/8BitDoManager";
     private const string Catalog = "https://support.8bitdo.com/restapi/link/v1/client/firmware/select?firmware_type=82&beta=0";
     private const string Known113 = "D8B73C01F0E6EBD20D18E974941F72D97CD3B71E8478E84EADF19C38441F59A2";
     private const string Known115 = "4516F9CBA6474408EE7E9DE5ECC667BF06A4E7D1A4A5E8323FE3F6D33187D99C";
@@ -34,11 +37,12 @@ internal sealed class Updates(HttpClient client)
         return Version.TryParse(match.Success ? match.Result("$1.$2$3") : text, out var version) ? version : null;
     }
 
-    internal async Task<Version?> LatestAsync(CancellationToken token)
+    internal async Task<AppRelease?> LatestAsync(CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            "https://api.github.com/repos/KirillShchetinnikov/8BitDO/releases/latest");
+            $"https://api.github.com/repos/{Repository}/releases/latest");
         request.Headers.UserAgent.ParseAdd($"8BitDoManager/{Current}");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var response = await client.SendAsync(request, token);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
@@ -49,7 +53,15 @@ internal sealed class Updates(HttpClient client)
         var tag = root.GetProperty("tag_name").GetString();
         if (tag == null || !Regex.IsMatch(tag, @"\A[vV]?[0-9]+\.[0-9]+\.[0-9]+\z") ||
             !Version.TryParse(tag.TrimStart('v', 'V'), out var version)) throw new InvalidDataException();
-        return version;
+        if (!root.TryGetProperty("assets", out var assets)) return null;
+        var files = new HashSet<string?>(StringComparer.Ordinal);
+        foreach (var asset in assets.EnumerateArray())
+            if (asset.GetProperty("state").GetString() == "uploaded")
+                files.Add(asset.GetProperty("name").GetString());
+        var package = $"8BitDoManager-{version}-win-x64";
+        if (!files.Contains($"{package}.msi") || !files.Contains($"{package}-portable.zip") ||
+            !files.Contains("SHA256SUMS.txt")) return null;
+        return new(version, $"https://github.com/{Repository}/releases/tag/{tag}");
     }
 
     internal async Task<FirmwareFile[]> CatalogAsync(CancellationToken token)

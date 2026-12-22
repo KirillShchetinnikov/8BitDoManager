@@ -30,7 +30,9 @@ internal static partial class Program
                 else if (args is ["--online-release"])
                 {
                     using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-                    Console.WriteLine($"GitHub latest: { (await new Updates(client).LatestAsync(default))?.ToString() ?? "unavailable" }");
+                    var release = await new Updates(client).LatestAsync(default);
+                    Console.WriteLine(release == null ? "GitHub latest: unavailable" :
+                        $"GitHub latest: {release.Version} ({release.Page})");
                 }
                 else if (args is ["--online-catalog"]) await OnlineCatalogCheck();
                 else if (args is ["--maintenance-preview", var outputFolder]) await MaintenancePreview(outputFolder);

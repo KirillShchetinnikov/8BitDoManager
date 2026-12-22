@@ -13,6 +13,7 @@ internal partial class MaintenanceWindow : Window
     private readonly MainWindow manager;
     private readonly ManagerLog log;
     private Preferences original;
+    private AppRelease? latestRelease;
     private bool otherLogin;
     private readonly bool registered;
     private readonly string folder = Path.Combine(ManagerPaths.Data, "Firmware");
@@ -163,11 +164,14 @@ internal partial class MaintenanceWindow : Window
     {
         ReleaseResult.Text = "";
         OpenRelease.Visibility = Visibility.Collapsed;
-        var version = await Source.LatestAsync(token);
+        latestRelease = null;
+        latestRelease = await Source.LatestAsync(token);
+        var version = latestRelease?.Version;
+        bool available = Updates.Available(version);
         ReleaseResult.Text = version == null ? T("Публичный выпуск недоступен", "Public release unavailable") :
-            Updates.Available(version) ? T("Доступна версия ", "Update available  ") + version :
+            available ? T("Доступна версия ", "Update available  ") + version :
             T("Обновлений нет. Последний выпуск  ", "Up to date. Latest release  ") + version;
-        if (Updates.Available(version)) OpenRelease.Visibility = Visibility.Visible;
+        if (available) OpenRelease.Visibility = Visibility.Visible;
     });
 
     private async void CheckCatalog(object sender, RoutedEventArgs e) => await RunAsync("Catalog", async token =>
@@ -204,7 +208,10 @@ internal partial class MaintenanceWindow : Window
         });
     }
 
-    private void ShowRelease(object sender, RoutedEventArgs e) => Open(Updates.Releases);
+    private void ShowRelease(object sender, RoutedEventArgs e)
+    {
+        if (latestRelease != null) Open(latestRelease.Page);
+    }
     private void ShowFolder(object sender, RoutedEventArgs e) => Open(folder, true);
     private void ShowLog(object sender, RoutedEventArgs e)
     {

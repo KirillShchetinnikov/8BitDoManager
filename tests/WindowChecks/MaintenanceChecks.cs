@@ -10,13 +10,24 @@ internal static partial class Program
     private sealed class UpdateHandler : HttpMessageHandler
     {
         internal bool Missing, Corrupt;
-        internal string Release = """{"tag_name":"v1.0.0"}""";
+        internal string Release = """
+            {"tag_name":"v1.0.0","draft":false,"prerelease":false,"assets":[
+                {"name":"8BitDoManager-1.0.0-win-x64.msi","state":"uploaded"},
+                {"name":"8BitDoManager-1.0.0-win-x64-portable.zip","state":"uploaded"},
+                {"name":"SHA256SUMS.txt","state":"uploaded"}
+            ]}
+            """;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var uri = request.RequestUri!;
             if (uri.Host == "api.github.com")
+            {
+                Verify(request.Method == HttpMethod.Get &&
+                    uri.AbsoluteUri == "https://api.github.com/repos/KirillShchetinnikov/8BitDoManager/releases/latest" &&
+                    request.Headers.Authorization == null, "anonymous check against the public repository");
                 return Task.FromResult(new HttpResponseMessage(Missing ? HttpStatusCode.NotFound : HttpStatusCode.OK)
                     { Content = new StringContent(Release) });
+            }
             if (uri.AbsolutePath.EndsWith(".dat"))
                 return Task.FromResult(new HttpResponseMessage { Content = new StringContent(Corrupt ? "abd" : "abc") });
             Verify(request.Method == HttpMethod.Post && uri.Query == "?firmware_type=82&beta=0", "Retro 108 stable catalog");
@@ -38,7 +49,7 @@ internal static partial class Program
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
             { MaxResponseContentBufferSize = 4194304, Timeout = TimeSpan.FromSeconds(25) };
         var updates = new Updates(client);
-        Console.WriteLine($"GitHub: {(await updates.LatestAsync(default))?.ToString() ?? "unavailable"}");
+        Console.WriteLine($"GitHub: {(await updates.LatestAsync(default))?.Version.ToString() ?? "unavailable"}");
         var files = await updates.CatalogAsync(default);
         string folder = Directory.CreateTempSubdirectory("Catalog").FullName;
         try
@@ -121,11 +132,17 @@ internal static partial class Program
             using var handler = new UpdateHandler();
             using var client = new HttpClient(handler);
             var updates = new Updates(client);
-            Verify(await updates.LatestAsync(default) == new Version(1, 0, 0), "GitHub release tag");
+            Verify(await updates.LatestAsync(default) == new AppRelease(new Version(1, 0, 0),
+                "https://github.com/KirillShchetinnikov/8BitDoManager/releases/tag/v1.0.0"), "GitHub release tag and page");
             Verify(Updates.Available(Updates.Current) == Updates.DisplayVersion.Contains('-') &&
                 !Updates.Available(null) && !Updates.Available(new Version(0, 9, 3)), "stable replaces RC only");
-            handler.Release = """{"tag_name":"v1.1.0","prerelease":true}""";
+            var completeRelease = handler.Release;
+            handler.Release = completeRelease.Replace("\"prerelease\":false", "\"prerelease\":true");
             Verify(await updates.LatestAsync(default) == null, "skip preview");
+            handler.Release = completeRelease.Replace("\"draft\":false", "\"draft\":true");
+            Verify(await updates.LatestAsync(default) == null, "skip draft");
+            handler.Release = completeRelease.Replace("8BitDoManager-1.0.0-win-x64-portable.zip", "source.zip");
+            Verify(await updates.LatestAsync(default) == null, "skip release without the portable build");
             handler.Release = """{"tag_name":"vv1.0.0"}""";
             try { await updates.LatestAsync(default); throw new Exception("Invalid release tag"); }
             catch (InvalidDataException) { Verify(true, "reject malformed tag"); }
