@@ -46,7 +46,45 @@ internal static partial class Program
                 options.Level.SelectedIndex == 2, "changing language keeps theme and unsaved preferences");
             if (preview != null) await RenderWindowAsync(window, preview, "settings-dark", 920, 660);
             options.LanguageChoice.SelectedIndex = 0;
-            options.ThemeChoice.SelectedIndex = 0;
+            options.Sections.SelectedItem = options.FirmwareTab;
+            var picker = options.Versions;
+            Verify(picker.Visibility == Visibility.Collapsed, "hide firmware selector before catalog load");
+            picker.ItemsSource = new FirmwareFile[]
+            {
+                new(new Version(1, 15), "2026-03-31", "Improved Bluetooth wake-up.", new Uri("https://example.invalid/15"), 1, ""),
+                new(new Version(1, 14), "2025-11-12", "USB fixes.", new Uri("https://example.invalid/14"), 1, "")
+            };
+            picker.SelectedIndex = 0;
+            picker.Measure(new Size(710, 42));
+            picker.Arrange(new Rect(0, 0, 710, 42));
+            var popup = (System.Windows.Controls.Primitives.Popup)picker.Template.FindName("PART_Popup", picker);
+            foreach (var theme in new[] { "dark", "light" })
+            {
+                options.ThemeChoice.SelectedIndex = theme == "dark" ? 1 : 0;
+                if (preview != null) await RenderWindowAsync(window, preview, "firmware-" + theme, 1100, 670);
+                popup.Child.Measure(new Size(picker.ActualWidth, 260));
+                popup.Child.Arrange(new Rect(popup.Child.DesiredSize));
+                popup.Child.UpdateLayout();
+                var row = (ComboBoxItem)picker.ItemContainerGenerator.ContainerFromIndex(0);
+                Verify(row is { IsSelected: true, ActualHeight: > 24 } &&
+                    ((FrameworkElement)row.Template.FindName("Check", row)).Visibility == Visibility.Visible,
+                    "firmware list marks selected version in " + theme);
+                if (preview != null)
+                {
+                    var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)popup.Child.RenderSize.Width,
+                        (int)popup.Child.RenderSize.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    image.Render(popup.Child);
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    using var output = File.Create(Path.Combine(preview, "picker-" + theme + ".png"));
+                    encoder.Save(output);
+                }
+                var field = (Border)picker.Template.FindName("Field", picker);
+                Verify(field.Background == window.FindResource("Page") && picker.Foreground == window.FindResource("Ink") &&
+                    ((Border)popup.Child).Background == window.FindResource("Card"), "firmware field and popup follow " + theme + " theme");
+            }
+            picker.SelectedIndex = 1;
+            Verify(options.Download.IsEnabled && options.Notes.Text == "USB fixes.", "firmware selection updates notes");
             Click(window.ProfilesButton);
             Click(view.NewButton);
             view.ProfileName.Text = "   ";

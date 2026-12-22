@@ -120,6 +120,103 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="FirmwarePicker" TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource Page}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="MaxDropDownHeight" Value="250"/>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Retro 108" Foreground="{DynamicResource Ink}"/>
+                            <TextBlock Text="{Binding Version}" FontWeight="SemiBold" Margin="14,0"
+                                       Foreground="{DynamicResource Ink}"/>
+                            <TextBlock Text="{Binding Date}" Foreground="{DynamicResource Muted}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="Row" Background="Transparent" CornerRadius="7" Padding="12,9">
+                                        <DockPanel>
+                                            <Path x:Name="Check" DockPanel.Dock="Right" Data="M0,6 L4,10 13,1"
+                                                  Stroke="{DynamicResource Accent}" StrokeThickness="2"
+                                                  VerticalAlignment="Center" Visibility="Hidden"/>
+                                            <ContentPresenter/>
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Tint}"/>
+                                            <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Page}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False" ClickMode="Press" Cursor="Hand"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border x:Name="Field" IsHitTestVisible="False" Background="{TemplateBinding Background}"
+                                    BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="9" Padding="14,0">
+                                <DockPanel>
+                                    <Path x:Name="Arrow" DockPanel.Dock="Right" VerticalAlignment="Center" Data="M0,0 L5,5 10,0"
+                                          Stroke="{DynamicResource Ink}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                                    <ContentPresenter Content="{TemplateBinding SelectionBoxItem}"
+                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                                </DockPanel>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource Card}" CornerRadius="10" Padding="4" Margin="0,3"
+                                        BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                        Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter TargetName="Arrow" Property="Data" Value="M0,5 L5,0 10,5"/>
+                                <Setter TargetName="Arrow" Property="Stroke" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".65"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="HasItems" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+            </Style.Triggers>
+        </Style>
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -189,7 +286,7 @@
                             <TextBlock x:Name="FirmwareTitle" FontSize="18" FontWeight="SemiBold"/>
                         </DockPanel>
                         <TextBlock x:Name="Comparison" Margin="0,6,0,8"/>
-                        <ComboBox x:Name="Versions" Height="32" VerticalContentAlignment="Center" SelectionChanged="SelectVersion"/>
+                        <ComboBox x:Name="Versions" Height="42" Style="{StaticResource FirmwarePicker}" AutomationProperties.LabeledBy="{Binding ElementName=FirmwareTitle}" SelectionChanged="SelectVersion"/>
                         <TextBlock x:Name="Notes" Margin="0,10"/>
                         <WrapPanel>
                             <Button x:Name="Download" IsEnabled="False" Click="Archive"/>
