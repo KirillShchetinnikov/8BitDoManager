@@ -272,21 +272,20 @@ public partial class MainWindow : Window
         Status.Text = T("Чтение устройства…", "Reading device…");
     }
 
-    private void ChangeTheme(object sender, RoutedEventArgs e)
+    internal void ChangeTheme(bool dark)
     {
-        settings = settings with { Dark = !settings.Dark };
+        settings = settings with { Dark = dark };
         ApplyTheme();
         SavePreferences();
     }
 
-    private void ChangeLanguage(object sender, RoutedEventArgs e)
+    internal void ChangeLanguage(bool english)
     {
-        settings = settings with { English = !settings.English };
+        settings = settings with { English = english };
         ui = new Presentation(settings.English);
         ResetBindings();
         if (batteryLog != null) RefreshSwitcher();
         SavePreferences();
-        if (SettingsPage.IsVisible) ShowSettings();
     }
 
     private void SavePreferences()
@@ -324,11 +323,6 @@ public partial class MainWindow : Window
         Backups.SetContext(ui, current, busy);
         RefreshCard();
         ServiceButton.ToolTip = T("Настройки", "Settings");
-        LanguageButton.ToolTip = settings.English ? "Русский" : "English";
-        ThemeButton.ToolTip = settings.Dark ? T("Светлая тема", "Light mode") : T("Тёмная тема", "Dark mode");
-        System.Windows.Automation.AutomationProperties.SetName(ThemeButton, (string)ThemeButton.ToolTip);
-        LanguageButton.Content = settings.English ? "Language · EN" : "Язык · RU";
-        ThemeButton.Content = T("Тема · ", "Theme · ") + (settings.Dark ? T("Тёмная", "Dark") : T("Светлая", "Light"));
         UpdateRefreshButton();
         RenderDevice();
     }

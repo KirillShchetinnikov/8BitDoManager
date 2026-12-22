@@ -35,6 +35,18 @@ internal static partial class Program
             Click(window.ServiceButton);
             Verify(window.SettingsPage.Content != null && window.SettingsPage.Visibility == Visibility.Visible, "inline settings");
             if (preview != null) await RenderWindowAsync(window, preview, "settings", 1100, 670);
+            var options = window.maintenance!;
+            options.TrayClose.IsChecked = true;
+            options.TrayIconMode.SelectedIndex = 1;
+            options.Level.SelectedIndex = 2;
+            options.ThemeChoice.SelectedIndex = 1;
+            options.LanguageChoice.SelectedIndex = 1;
+            Verify(options.ThemeChoice.SelectedItem is "Dark" && options.LanguageLabel.Text == "Language" &&
+                options.TrayClose.IsChecked == true && options.TrayIconMode.SelectedItem is "Application icon" &&
+                options.Level.SelectedIndex == 2, "changing language keeps theme and unsaved preferences");
+            if (preview != null) await RenderWindowAsync(window, preview, "settings-dark", 920, 660);
+            options.LanguageChoice.SelectedIndex = 0;
+            options.ThemeChoice.SelectedIndex = 0;
             Click(window.ProfilesButton);
             Click(view.NewButton);
             view.ProfileName.Text = "   ";

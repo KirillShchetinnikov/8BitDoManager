@@ -477,12 +477,6 @@
               </Grid>
             </Expander>
           </StackPanel>
-          <StackPanel x:Name="Appearance" Visibility="Collapsed" Orientation="Horizontal" Margin="0,0,0,12">
-<Button x:Name="LanguageButton" Click="ChangeLanguage"  MinWidth="148" Padding="0"/>
-                        <Button x:Name="ThemeButton" Click="ChangeTheme"
-                                 MinWidth="148" Padding="0" Margin="6,0,0,0"/>
-
-          </StackPanel>
           </Grid>
         </DockPanel>
         </DockPanel>

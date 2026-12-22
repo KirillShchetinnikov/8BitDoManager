@@ -68,7 +68,8 @@ internal static partial class Program
             Verify((string)window.MaximizeButton.ToolTip == "Восстановить", "maximize changes to restore");
             Click(window.MaximizeButton);
             await WaitFor(() => window.WindowState == WindowState.Normal);
-            Click(window.LanguageButton);
+            window.ShowSettings();
+            window.maintenance!.LanguageChoice.SelectedIndex = 1 - window.maintenance.LanguageChoice.SelectedIndex;
             Verify(window.Root.Margin == default && (string)window.MaximizeButton.ToolTip == "Maximize" &&
                 (string)window.CloseButton.ToolTip == "Close", "English caption and restore");
             // Exercise a negative monitor origin too when a display sits to the left of the primary.

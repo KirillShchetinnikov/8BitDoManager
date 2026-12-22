@@ -59,8 +59,10 @@ internal static partial class Program
             Verify(window.All.IsEnabled && window.Mappings.Items.Count == 11 &&
                 window.Mappings.Items.OfType<Row>().Any(r => r.Id == 240 && r.Action == "Макрос"),
                 "filtering cached assignments includes ordinary keys and macros");
-            window.LanguageButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.ShowSettings();
+            window.maintenance!.LanguageChoice.SelectedIndex = 1 - window.maintenance.LanguageChoice.SelectedIndex;
+            window.ShowSettings();
+            window.maintenance!.ThemeChoice.SelectedIndex = 1 - window.maintenance.ThemeChoice.SelectedIndex;
             await window.LoadAsync(true);
             Verify(window.CacheNote.Text.Contains("Cached profile") && window.CacheNote.Text.Contains("2.4 GHz") &&
                 window.CacheNote.Text.Contains(time) && view.Actual.Text == "Macro" &&

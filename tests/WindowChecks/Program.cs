@@ -283,7 +283,8 @@ internal static partial class Program
             window.Alert.Visibility == Visibility.Visible && window.Mappings.Items.Count == 0 &&
             window.Profile.Text == "Work" && window.ProfileLabel.Text.Contains("Последнее"), "failed Bluetooth refresh labels last reading and clears live telemetry");
         await window.LoadAsync(true);
-        window.LanguageButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        window.ShowSettings();
+        window.maintenance!.LanguageChoice.SelectedIndex = 1 - window.maintenance.LanguageChoice.SelectedIndex;
         Verify(window.Status.Text == "Connected via Bluetooth" && window.Battery.Text.EndsWith("0%") &&
             window.Firmware.Text.EndsWith("—") && window.LayoutView.CurrentLabel.Text == "Cached" &&
             window.Profile.Text == "Work", "partial Bluetooth data in English never borrows USB telemetry");

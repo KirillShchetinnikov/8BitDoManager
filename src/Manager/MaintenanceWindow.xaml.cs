@@ -12,7 +12,8 @@ internal partial class MaintenanceWindow : Window
     private readonly CancellationTokenSource lifetime = new();
     private readonly MainWindow manager;
     private readonly ManagerLog log;
-    private readonly Preferences original;
+    private Preferences original;
+    private bool otherLogin;
     private readonly bool registered;
     private readonly string folder = Path.Combine(ManagerPaths.Data, "Firmware");
 
@@ -27,8 +28,50 @@ internal partial class MaintenanceWindow : Window
         if (manager.IsLoaded) Owner = manager;
         foreach (var key in new[] { "Page", "Ink", "Card", "Line", "Accent", "OnAccent", "Tint", "Muted" })
             Resources[key] = manager.FindResource(key);
-        Resources[typeof(System.Windows.Controls.Button)] = manager.FindResource(typeof(System.Windows.Controls.Button));
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        LanguageChoice.ItemsSource = new[] { "Русский", "English" };
+        LanguageChoice.SelectedIndex = settings.English ? 1 : 0;
+        HiddenStart.IsChecked = settings.StartHidden;
+        TrayClose.IsChecked = settings.ToTray;
+        Localize(settings.Dark, settings.UseAppIcon ? 1 : 0, Math.Clamp(settings.LogLevel, 0, 2));
+        LanguageChoice.SelectionChanged += (_, _) =>
+        {
+            if (LanguageChoice.SelectedIndex < 0 || original.English == (LanguageChoice.SelectedIndex == 1)) return;
+            original = original with { English = LanguageChoice.SelectedIndex == 1 };
+            manager.ChangeLanguage(original.English);
+            Localize(ThemeChoice.SelectedIndex == 1, TrayIconMode.SelectedIndex, Level.SelectedIndex);
+        };
+        ThemeChoice.SelectionChanged += (_, _) =>
+        {
+            if (ThemeChoice.SelectedIndex < 0 || original.Dark == (ThemeChoice.SelectedIndex == 1)) return;
+            original = original with { Dark = ThemeChoice.SelectedIndex == 1 };
+            manager.ChangeTheme(original.Dark);
+        };
+        try
+        {
+            var command = LoginStart.Read();
+            registered = string.Equals(command, LoginStart.Command, StringComparison.OrdinalIgnoreCase);
+            Login.IsChecked = registered;
+            otherLogin = command != null && !registered;
+            if (otherLogin)
+                Login.Content += T(" (заменить путь другой копии)", " (replace other copy's path)");
+        }
+        catch (Exception ex) when (RegistryError(ex))
+        {
+            Login.IsEnabled = false;
+            Status.Text = T("Автозагрузка недоступна", "Startup unavailable");
+        }
+        if (log.Failed) Status.Text = T("Ошибка записи журнала", "Log write failed");
+        Closed += (_, _) => lifetime.Cancel();
+    }
+
+    private void Localize(bool dark, int icon, int level)
+    {
+        InterfaceTitle.Text = T("Интерфейс", "Interface");
+        LanguageLabel.Text = T("Язык", "Language");
+        ThemeLabel.Text = T("Тема", "Theme");
+        ThemeChoice.ItemsSource = T("Светлая|Тёмная", "Light|Dark").Split('|');
+        ThemeChoice.SelectedIndex = dark ? 1 : 0;
         GeneralTab.Header = T("Общие", "General");
         UpdatesTab.Header = T("Обновления", "Updates");
         FirmwareTab.Header = T("Прошивки", "Firmware");
@@ -38,14 +81,10 @@ internal partial class MaintenanceWindow : Window
         Login.Content = T("Запускать при входе в Windows", "Launch at Windows sign-in");
         HiddenStart.Content = T("Запускать в трее", "Start in tray");
         TrayClose.Content = T("При закрытии окна оставлять в трее", "Keep running in tray on close");
-        HiddenStart.IsChecked = settings.StartHidden;
-        TrayClose.IsChecked = settings.ToTray;
         TrayIconLabel.Text = T("Значок в трее", "Tray icon");
         TrayIconMode.ItemsSource = T("Заряд аккумулятора|Значок приложения", "Battery level|Application icon").Split('|');
-        TrayIconMode.SelectedIndex = settings.UseAppIcon ? 1 : 0;
         LogLabel.Text = T("Журнал", "Log");
         Level.ItemsSource = T("Выключен|Ошибки|Все события", "Off|Errors|All events").Split('|');
-        Level.SelectedIndex = Math.Clamp(settings.LogLevel, 0, 2);
         OpenLog.Content = T("Открыть журнал", "Open log");
         AppVersion.Text = $"8BitDo Manager   {Updates.DisplayVersion}";
         CheckApp.Content = T("Проверить обновления", "Check for updates");
@@ -58,21 +97,9 @@ internal partial class MaintenanceWindow : Window
         OpenArchive.Content = T("Открыть папку", "Open folder");
         Confirm.Content = T("Сохранить", "Save");
         Dismiss.Content = T("Закрыть", "Close");
-        try
-        {
-            var command = LoginStart.Read();
-            registered = string.Equals(command, LoginStart.Command, StringComparison.OrdinalIgnoreCase);
-            Login.IsChecked = registered;
-            if (command != null && !registered)
-                Login.Content += T(" (заменить путь другой копии)", " (replace other copy's path)");
-        }
-        catch (Exception ex) when (RegistryError(ex))
-        {
-            Login.IsEnabled = false;
-            Status.Text = T("Автозагрузка недоступна", "Startup unavailable");
-        }
-        if (log.Failed) Status.Text = T("Ошибка записи журнала", "Log write failed");
-        Closed += (_, _) => lifetime.Cancel();
+        TrayIconMode.SelectedIndex = icon;
+        Level.SelectedIndex = level;
+        if (otherLogin) Login.Content += T(" (заменить путь другой копии)", " (replace other copy's path)");
     }
 
     private static bool RegistryError(Exception ex) =>

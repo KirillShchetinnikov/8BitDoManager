@@ -4,9 +4,121 @@
     Width="704" Height="706" MinWidth="530" MinHeight="430" WindowStartupLocation="CenterOwner"
     FontSize="15" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}">
     <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource Tint}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="MinWidth" Value="112"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="10"
+                                BorderThickness="2" BorderBrush="Transparent" Padding="16,6">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Face" Property="Opacity" Value=".87"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Face" Property="Opacity" Value=".68"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Face" Property="Opacity" Value=".5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="Margin" Value="0,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <DockPanel Background="Transparent" MinHeight="44">
+                            <Border x:Name="Track" DockPanel.Dock="Right" Width="44" Height="24" CornerRadius="12"
+                                    Margin="16,0,0,0" Padding="2" BorderThickness="1" BorderBrush="{DynamicResource Muted}"
+                                    Background="{DynamicResource Page}">
+                                <Ellipse x:Name="Thumb" Width="18" Height="18" HorizontalAlignment="Left" Fill="{DynamicResource Muted}"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource OnAccent}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                                <Setter TargetName="Track" Property="Opacity" Value=".83"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Options" TargetType="ListBox">
+            <Setter Property="Width" Value="346"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Margin" Value="12,4,0,4"/>
+            <Setter Property="ItemsPanel">
+                <Setter.Value><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <Border Background="{DynamicResource Page}" CornerRadius="11" Padding="3"><ItemsPresenter/></Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="FontSize" Value="14"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Tile" CornerRadius="8" MinHeight="32" Padding="4,3"
+                                            Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                                        <TextBlock x:Name="Caption" Text="{TemplateBinding Content}" TextAlignment="Center"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Tint}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Card}"/>
+                                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Line}"/>
+                                            <Setter TargetName="Caption" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                            <Setter TargetName="Caption" Property="FontWeight" Value="SemiBold"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -28,17 +140,31 @@
         </DockPanel>
         <TabControl x:Name="Sections" Background="Transparent" BorderThickness="0">
             <TabItem x:Name="GeneralTab"><ScrollViewer VerticalScrollBarVisibility="Visible"><StackPanel>
-                <ContentControl x:Name="AppearanceHost"/>
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock x:Name="InterfaceTitle" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <DockPanel>
+                            <ListBox x:Name="LanguageChoice" DockPanel.Dock="Right" Style="{StaticResource Options}"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LanguageLabel}"/>
+                            <TextBlock x:Name="LanguageLabel"/>
+                        </DockPanel>
+                        <DockPanel>
+                            <ListBox x:Name="ThemeChoice" DockPanel.Dock="Right" Style="{StaticResource Options}"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=ThemeLabel}"/>
+                            <TextBlock x:Name="ThemeLabel"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource Section}">
                     <StackPanel>
                         <TextBlock x:Name="StartupTitle" FontSize="18" FontWeight="SemiBold"/>
                         <CheckBox x:Name="Login"/>
                         <CheckBox x:Name="HiddenStart"/>
                         <CheckBox x:Name="TrayClose"/>
-                        <DockPanel Margin="0,6">
-                            <TextBlock x:Name="TrayIconLabel" Margin="0,0,12,0"/>
-                            <ComboBox x:Name="TrayIconMode" VerticalContentAlignment="Center"
-                                      AutomationProperties.LabeledBy="{Binding ElementName=TrayIconLabel}"/>
+                        <DockPanel>
+                            <ListBox x:Name="TrayIconMode" DockPanel.Dock="Right" Style="{StaticResource Options}"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=TrayIconLabel}"/>
+                            <TextBlock x:Name="TrayIconLabel"/>
                         </DockPanel>
                     </StackPanel>
                 </Border>
@@ -77,7 +203,7 @@
                         <DockPanel Margin="0,6,0,0">
                             <Button x:Name="OpenLog" DockPanel.Dock="Right" Click="ShowLog"/>
                             <TextBlock x:Name="LogLabel" Margin="0,0,12,0"/>
-                            <ComboBox x:Name="Level" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                            <ListBox x:Name="Level" Style="{StaticResource Options}" Width="Auto" HorizontalAlignment="Stretch" Margin="0,0,10,0" AutomationProperties.LabeledBy="{Binding ElementName=LogLabel}"/>
                         </DockPanel>
             </Border></TabItem>
         </TabControl>

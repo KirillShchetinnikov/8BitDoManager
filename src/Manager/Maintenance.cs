@@ -112,22 +112,17 @@ public partial class MainWindow
         Navigate(ServiceButton, new RoutedEventArgs());
     }
 
-    private MaintenanceWindow? maintenance;
+    internal MaintenanceWindow? maintenance;
     internal void ShowSettings()
     {
-        if (maintenance != null)
-        {
-            maintenance.AppearanceHost.Content = null;
-            maintenance.Close();
-        }
+        maintenance?.Close();
         maintenance = new MaintenanceWindow(this, settings, log);
         maintenance.Owner = null;
         var page = (FrameworkElement)maintenance.Content;
-        foreach (var key in new[] { typeof(System.Windows.Controls.CheckBox), typeof(System.Windows.Controls.TextBlock) })
+        foreach (var key in new[] { typeof(System.Windows.Controls.Button), typeof(System.Windows.Controls.CheckBox), typeof(System.Windows.Controls.TextBlock) })
             page.Resources[key] = maintenance.Resources[key];
         maintenance.Content = null;
         maintenance.Dismiss.Visibility = Visibility.Collapsed;
-        maintenance.AppearanceHost.Content = Appearance;
         SettingsPage.Content = page;
     }
 

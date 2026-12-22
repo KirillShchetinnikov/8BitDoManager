@@ -140,7 +140,8 @@ internal static partial class Program
                 ? HitTestFilterBehavior.ContinueSkipSelfAndChildren : HitTestFilterBehavior.Continue,
             result => { hit = result.VisualHit; return HitTestResultBehavior.Stop; }, new PointHitTestParameters(center));
         Verify(key.IsEnabled && hit == key, "Super A visual hit lands on the button after visiting Device");
-        Click(window.ThemeButton);
+        window.ShowSettings();
+        window.maintenance!.ThemeChoice.SelectedIndex = 1 - window.maintenance.ThemeChoice.SelectedIndex;
         await Shot("light");
         Click(window.DeviceButton);
         Verify(window.Keyboard.Source == artwork && view.Changes.Count == 3, "device artwork ignores selection, theme and draft");
@@ -164,7 +165,8 @@ internal static partial class Program
         await window.LoadAsync(true, manual: true);
         Verify((await history.ListAsync()).First().Copy!.State.Assignments.Count == 0 &&
             view.Changes.Count == 3, "manual backup excludes all draft assignments");
-        Click(window.LanguageButton);
+        window.ShowSettings();
+        window.maintenance!.LanguageChoice.SelectedIndex = 1 - window.maintenance.LanguageChoice.SelectedIndex;
         Click(window.DeviceButton);
         Verify(view.Visibility == Visibility.Collapsed && window.DevicePanel.Visibility == Visibility.Visible &&
             window.Mappings.Items.Cast<Row>().All(r => r.Action == "Unassigned"), "original data stays separate from edits");

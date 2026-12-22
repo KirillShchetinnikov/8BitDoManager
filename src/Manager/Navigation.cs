@@ -33,8 +33,6 @@ public partial class MainWindow
         ((Panel)EditorBottom.Parent).Children.Remove(EditorBottom);
         LayoutView.Bottom.Content = EditorBottom;
         EditorBottom.Visibility = Visibility.Visible;
-        ((Panel)Appearance.Parent).Children.Remove(Appearance);
-        Appearance.Visibility = Visibility.Visible;
         foreach (var button in new[] { LayoutView.WinLock, LayoutView.TabLock, LayoutView.F4Lock })
         {
             LayoutView.LockButtons.Children.Remove(button);
